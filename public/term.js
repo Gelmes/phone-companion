@@ -180,19 +180,22 @@ export function createTerm({ toast }) {
     sendRaw(mods.alt || mods.ctrl ? applyMods(seq) : seq);
   }
 
-  // Hold-to-repeat for arrows/paging; buttons never take focus (keeps the keyboard up).
+  // A key fires when the finger lifts without moving, so swiping the bar sideways to see more keys
+  // never presses one. Arrows/paging repeat while held. Buttons never take focus (keeps the keyboard up).
   function bindRepeat(el, id) {
-    let t1, t2;
-    const stop = () => { clearTimeout(t1); clearInterval(t2); };
+    let t1, t2, x0, y0, live = false, repeated = false;
+    const stop = () => { clearTimeout(t1); clearInterval(t2); live = false; };
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      el.setPointerCapture?.(e.pointerId);
-      press(id);
-      if (KEYS[id].repeat) t1 = setTimeout(() => { t2 = setInterval(() => press(id), 55); }, 380);
+      x0 = e.clientX; y0 = e.clientY; live = true; repeated = false;
+      if (KEYS[id].repeat) t1 = setTimeout(() => { repeated = true; press(id); t2 = setInterval(() => press(id), 55); }, 380);
     });
-    el.addEventListener('pointerup', stop);
-    el.addEventListener('pointercancel', stop);
-    el.addEventListener('lostpointercapture', stop);
+    el.addEventListener('pointermove', (e) => {
+      if (live && !repeated && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) stop();   // a swipe, not a tap
+    });
+    el.addEventListener('pointerup', () => { if (live && !repeated) press(id); stop(); });
+    el.addEventListener('pointercancel', stop);   // the bar started scrolling
+    el.addEventListener('pointerleave', stop);
   }
 
   function renderBar() {

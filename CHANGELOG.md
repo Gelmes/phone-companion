@@ -7,6 +7,13 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.19.1 — 2026-11-30
+
+- Fix: swiping the terminal key bar sideways pressed the key under the finger. Keys now fire when
+  the finger lifts without moving; arrows and paging still repeat while held.
+- Work-specific defaults (Jira site and keys, repo short names, Obsidian vault) now come from
+  config.json; see README.md.
+
 ## 0.19.0 — 2026-11-30
 
 - **Several peerlink machines.** The Peerlink tab can connect to other PCs running peerlink, one
