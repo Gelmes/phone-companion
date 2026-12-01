@@ -1,0 +1,613 @@
+// App shell: inbox, chat and terminal views, a workspace drawer; hash-routed with View Transitions.
+import { createChat } from './chat.js';
+import { createPeerlink } from './pl.js';
+import { fillApproval } from './approval.js';
+import { actionFor } from './keys.js';
+import { play, soundOn, setSound } from './sound.js';
+
+// Inside a desk pane (an iframe of /desk): no push, its own back stack, keys go up to the desk.
+const PANE = new URLSearchParams(location.search).has('pane') && window.parent !== window;
+if (PANE) document.documentElement.dataset.pane = '1';
+const paneStack = [];
+const toDesk = (msg) => { if (PANE) window.parent.postMessage({ pc: true, ...msg }, location.origin); };
+
+const $ = (sel) => document.querySelector(sel);
+const listEl = $('#list');
+const tpl = $('#card');
+const CACHE_KEY = 'pc.sessions';
+
+let sessions = [];
+const optimistic = new Map(); // approvalId -> 'allow' | 'deny'
+
+// ---------- toast ----------
+let toastTimer;
+function toast(text) {
+  const el = $('#toast');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+}
+
+// ---------- approvals (optimistic; shared by inbox cards and the chat bar) ----------
+async function answer(el, decision) {
+  const id = el.dataset.approval;
+  if (!id || optimistic.has(id)) return;
+  optimistic.set(id, decision);
+  navigator.vibrate?.(decision === 'allow' ? 18 : [12, 40, 12]);
+  play(decision === 'allow' ? 'allow' : 'deny');
+  el.classList.add('answered');
+  try {
+    const r = await fetch('/api/approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, decision }),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (r.ok) toast(decision === 'allow' ? 'Allowed' : 'Denied');
+    else if (r.status === 409) toast('Already answered at the desk');
+    else { optimistic.delete(id); el.classList.remove('answered'); toast(body.error || 'Failed'); play('error'); }
+  } catch {
+    optimistic.delete(id); el.classList.remove('answered'); toast('Offline — not sent'); play('error');
+  }
+}
+
+const chat = createChat({ toast, onApprove: answer, openTerminal: (t) => go(`#/t/${t}`), openFile: (p, b, l) => openFile(p, b, l) });
+
+// ---------- tabs: Sessions | Peerlink ----------
+const pl = createPeerlink({
+  toast,
+  go: (hash) => go(hash),
+  openFile: (p, b, l) => openFile(p, b, l),
+  onBadge({ waiting, unread }) {
+    const b = $('#pl-badge');
+    b.hidden = !waiting && !unread;
+    b.textContent = waiting || unread;
+    b.classList.toggle('info', !waiting);
+  },
+});
+let tab = (() => { try { return localStorage.getItem('pc.tab') || 'sessions'; } catch { return 'sessions'; } })();
+function setTab(t) {
+  tab = t;
+  try { localStorage.setItem('pc.tab', t); } catch {}
+  $('#tab-sessions').classList.toggle('on', t === 'sessions');
+  $('#tab-pl').classList.toggle('on', t === 'pl');
+  $('#sessions-pane').hidden = t !== 'sessions';
+  $('#pl').hidden = t !== 'pl';
+  if (t === 'pl') pl.shown(); else pl.hidden();
+}
+$('#tab-sessions').addEventListener('click', () => { navigator.vibrate?.(6); setTab('sessions'); });
+$('#tab-pl').addEventListener('click', () => { navigator.vibrate?.(6); setTab('pl'); });
+setTab(tab);
+
+// ---------- inbox rendering ----------
+function ago(ms) {
+  if (!ms) return '';
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86400)}d`;
+}
+
+function cardFor(s) {
+  let el = listEl.querySelector(`[data-terminal="${CSS.escape(s.terminal)}"]`);
+  if (!el) {
+    el = tpl.content.firstElementChild.cloneNode(true);
+    el.dataset.terminal = s.terminal;
+    el.style.viewTransitionName = `t-${s.terminal}`;
+    el.querySelector('.allow').addEventListener('click', (e) => { e.stopPropagation(); answer(el, 'allow'); });
+    el.querySelector('.deny').addEventListener('click', (e) => { e.stopPropagation(); answer(el, 'deny'); });
+    el.addEventListener('click', () => go(`#/s/${s.terminal}`));
+  }
+  const ans = s.approval && optimistic.get(s.approval.id);
+  el.dataset.state = s.state;
+  el.dataset.approval = s.approval?.id || '';
+  el.classList.toggle('answered', !!ans);
+  // Peerlink name first (who is who), then the folder.
+  el.querySelector('.folder').textContent = s.name || s.folder || s.terminal;
+  const sp = el.querySelector('.space');
+  sp.textContent = s.space ? `${s.lead ? '★ ' : ''}${s.space}` : '';
+  sp.hidden = !s.space;
+  el.querySelector('.branch').textContent = s.branch ? `⎇ ${s.branch}` : '';
+  el.querySelector('.when').textContent = ago(s.at);
+  el.querySelector('.meta').textContent = [s.name && s.folder, s.where, s.title].filter(Boolean).join(' · ');
+  el.querySelector('.msg-preview').textContent = s.lastMessage || '';
+  if (s.approval) fillApproval(el.querySelector('.approval'), s.approval, { openTerminal: (t) => go(`#/t/${t}`), toast });
+  return el;
+}
+
+// Sounds for what changed: a new approval or question anywhere (in a desk pane, only its own
+// session's, so several panes don't all chime), and the open chat's agent finishing its turn.
+let heard = null; // approval ids already announced (null until the first live list)
+function soundsFor(prev, next) {
+  const ids = new Set(next.map((s) => s.approval?.id).filter(Boolean));
+  if (heard) {
+    const fresh = next.some((s) => s.approval && !heard.has(s.approval.id) && !optimistic.has(s.approval.id) && (!PANE || s.terminal === chat.address));
+    if (fresh) play('attention');
+    else if (chat.address) {
+      const was = prev.find((s) => s.terminal === chat.address);
+      const now = next.find((s) => s.terminal === chat.address);
+      if (was?.state === 'working' && now?.state === 'done' && !now.approval) play('done');
+    }
+  }
+  heard = ids;
+}
+
+function render(next, { animate = true } = {}) {
+  if (animate) soundsFor(sessions, next);
+  sessions = next;
+  const apply = () => {
+    const els = next.map(cardFor);
+    els.forEach((el, i) => { if (listEl.children[i] !== el) listEl.insertBefore(el, listEl.children[i] || null); });
+    while (listEl.children.length > els.length) listEl.lastElementChild.remove();
+    $('#empty').hidden = next.length > 0;
+  };
+  const inboxVisible = !$('#inbox').hidden;
+  // A list update moves cards only; never while a page slide is running (it would reuse it).
+  if (animate && inboxVisible && document.startViewTransition && document.visibilityState === 'visible' && !document.documentElement.dataset.nav) document.startViewTransition(apply);
+  else apply();
+  if (chat.address) chat.update(next.find((s) => s.terminal === chat.address));
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(next)); } catch {}
+}
+
+setInterval(() => {
+  for (const s of sessions) {
+    const el = listEl.querySelector(`[data-terminal="${CSS.escape(s.terminal)}"] .when`);
+    if (el) el.textContent = ago(s.at);
+  }
+}, 30_000);
+
+// ---------- routing ----------
+function go(hash) {
+  if (location.hash === hash) return;
+  // A pane keeps its own back stack: the tab's history is shared by every pane in it.
+  if (PANE) {
+    if (hash === '' || hash === '#/') { goBack(); return; }
+    paneStack.push(location.hash || '#/');
+    history.replaceState(null, '', hash);
+    route();
+    return;
+  }
+  if (hash === '' || hash === '#/') { history.back(); return; }
+  history.pushState(null, '', hash);
+  route();
+}
+
+const DEPTH = { inbox: 0, chat: 1, term: 2, diff: 2, file: 3 };
+let current = { view: 'inbox', addr: null };
+
+function parseHash() {
+  const m = location.hash.match(/^#\/(s|t|g|f)\/([A-Za-z0-9_-]+)/);
+  if (!m) return { view: 'inbox', addr: null };
+  return { view: { s: 'chat', t: 'term', g: 'diff', f: 'file' }[m[1]], addr: m[2] };
+}
+
+function termLabel(addr) {
+  for (const ws of workspaces) for (const tab of ws.tabs) for (const t of tab.terminals) {
+    if (t.terminal === addr) return { label: t.name || t.folder || addr, claude: t.kind === 'claude' };
+  }
+  const s = sessions.find((x) => x.terminal === addr);
+  return { label: s?.folder || addr, claude: !!s };
+}
+
+function openCurrent() {
+  if (current.view === 'chat') chat.open(current.addr, sessions.find((s) => s.terminal === current.addr));
+  if (current.view === 'term') {
+    const { label, claude } = termLabel(current.addr);
+    $('#to-chat').hidden = !claude;
+    getTerm().then((t) => t.open(current.addr, label));
+  }
+  if (current.view === 'diff') getDiff().then((d) => d.open(current.addr, { label: termLabel(current.addr).label }));
+  if (current.view === 'file') getFiles().then((f) => f.open(current.addr));
+}
+
+// The file viewer loads on first use; its links come from chat, peerlink and the Changes view.
+let filesMod = null;
+let filesPromise = null;
+function getFiles() {
+  filesPromise ||= import('./files.js').then(({ createFiles }) => (filesMod = createFiles({ toast, go })));
+  return filesPromise;
+}
+// Open a file (absolute, or relative to a session's folder) in the viewer.
+async function openFile(p, base, line) {
+  const { fileRef } = await import('./files.js');
+  go(`#/f/${fileRef(p, base, line)}`);
+}
+
+// The Changes view loads on first use too.
+let diffMod = null;
+let diffPromise = null;
+function getDiff() {
+  diffPromise ||= import('./diff.js').then(({ createDiff }) => (diffMod = createDiff({ toast, openFile: (p, b, l) => openFile(p, b, l) })));
+  return diffPromise;
+}
+
+function route() {
+  if (location.hash === '#/devices') { history.replaceState(null, '', '#/'); openDevices(); }
+  if (location.hash === '#/pl') { history.replaceState(null, '', '#/'); setTab('pl'); }
+  const next = parseHash();
+  if (next.view === current.view && next.addr === current.addr) return;
+  const prev = current;
+  current = next;
+  const swap = () => {
+    for (const v of ['inbox', 'chat', 'term', 'diff', 'file']) $(`#${v}`).hidden = v !== next.view;
+    if (prev.view === 'file' && next.view !== 'file') filesMod?.close();
+    if (prev.view === 'diff' && next.view !== 'diff') diffMod?.close();
+    if (prev.view === 'chat' && (next.view !== 'chat' || next.addr !== prev.addr)) chat.close();
+    if (prev.view === 'term' && (next.view !== 'term' || next.addr !== prev.addr)) termMod?.close();
+    openCurrent();
+    renderDrawer();
+    toDesk({ type: 'route', hash: location.hash || '#/' });
+  };
+  if (document.startViewTransition && prev.view !== next.view) {
+    // Only this page change slides. Left set, data-nav made every later list update (SSE)
+    // slide the whole page, header included.
+    const root = document.documentElement;
+    root.dataset.nav = DEPTH[next.view] >= DEPTH[prev.view] ? 'forward' : 'back';
+    document.startViewTransition(swap).finished.finally(() => { delete root.dataset.nav; });
+  } else swap();
+}
+
+window.addEventListener('popstate', route);
+function goBack() {
+  if (PANE) { history.replaceState(null, '', paneStack.pop() || '#/'); route(); return; }
+  if (history.state === null && history.length <= 1) { history.replaceState(null, '', '#/'); route(); }
+  else history.back();
+}
+$('#back').addEventListener('click', goBack);
+$('#term .back').addEventListener('click', goBack);
+$('#diff .back').addEventListener('click', goBack);
+$('#file .back').addEventListener('click', goBack);
+$('#to-diff').addEventListener('click', () => chat.address && go(`#/g/${chat.address}`));
+$('#approval-diff').addEventListener('click', () => chat.address && go(`#/g/${chat.address}`));
+$('#to-term').addEventListener('click', () => chat.address && go(`#/t/${chat.address}`));
+$('#to-chat').addEventListener('click', () => current.addr && go(`#/s/${current.addr}`));
+// Agents: start one (drawer), show in herdr / end (⋯ in chat and terminal headers).
+const agents = () => import('./agents.js');
+const agentOpts = () => ({ toast, onEnded: () => { if (!PANE) goBack(); } });
+const agentMenuFor = () => {
+  if (!current.addr) return;
+  agents().then((m) => m.agentMenu(current.addr, termLabel(current.addr).label, agentOpts()));
+};
+$('#chat-more').addEventListener('click', agentMenuFor);
+$('#term-more').addEventListener('click', agentMenuFor);
+// Sound effects on/off (shared with the desk and its panes).
+const soundBtn = $('#sound-toggle');
+const drawSound = () => { const on = soundOn(); soundBtn.textContent = on ? '🔊 Sound' : '🔇 Sound'; soundBtn.classList.toggle('on', on); soundBtn.title = on ? 'Sound effects are on: tap to mute' : 'Sound effects are off: tap to turn on'; };
+soundBtn.addEventListener('click', () => { setSound(!soundOn()); drawSound(); toast(soundOn() ? 'Sound effects on' : 'Sound effects off'); });
+window.addEventListener('storage', (e) => { if (e.key === 'pc.sound') drawSound(); });
+drawSound();
+
+$('#open-new-agent').addEventListener('click', () => {
+  closeDrawer();
+  agents().then((m) => m.openStartSheet({
+    toast,
+    places: false,
+    // Claude: open its chat; it fills in once Claude has written its first lines.
+    onStarted: (t, kind) => go(kind === 'claude' ? `#/s/${t}` : `#/t/${t}`),
+  }));
+});
+
+// xterm.js loads on first use only, so the inbox stays instant.
+let termMod = null;
+let termPromise = null;
+function getTerm() {
+  termPromise ||= import('./term.js').then(({ createTerm }) => (termMod = createTerm({ toast })));
+  return termPromise;
+}
+
+// ---------- workspace drawer ----------
+let workspaces = [];
+const drawer = $('#drawer');
+
+let groupBy = (() => { try { return localStorage.getItem('pc.drawer.group') || 'herdr'; } catch { return 'herdr'; } })();
+
+// Regroup the herdr tree by peerlink space (spaces -> one flat list each).
+function bySpace(list) {
+  const spaces = new Map();
+  for (const ws of list) for (const tab of ws.tabs) for (const t of tab.terminals) {
+    const key = t.space || (t.kind === 'claude' ? 'No space' : 'Shells & other');
+    if (!spaces.has(key)) spaces.set(key, []);
+    spaces.get(key).push({ ...t, place: [ws.name === 'Headless' ? null : ws.name, tab.tab].filter(Boolean).join(' › ') });
+  }
+  return [...spaces].map(([name, terminals]) => ({ name, tabs: [{ tab: '', terminals }] }));
+}
+
+const GROUP_HINT = {
+  herdr: 'Grouped as the herdr window shows them: workspace, then tab. "Headless" = running in hc but not open in any herdr pane (e.g. agents peerlink started).',
+  space: 'Grouped by peerlink space.',
+};
+
+function renderDrawer() {
+  const nav = $('#ws-list');
+  nav.replaceChildren();
+  const seg = document.createElement('div');
+  seg.className = 'seg';
+  for (const [id, label] of [['herdr', 'herdr'], ['space', 'Spaces']]) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = label; b.classList.toggle('on', groupBy === id);
+    b.addEventListener('click', () => { groupBy = id; try { localStorage.setItem('pc.drawer.group', id); } catch {} renderDrawer(); });
+    seg.appendChild(b);
+  }
+  nav.appendChild(seg);
+  const hint = document.createElement('p');
+  hint.className = 'ws-hint'; hint.textContent = GROUP_HINT[groupBy];
+  nav.appendChild(hint);
+
+  for (const ws of groupBy === 'space' ? bySpace(workspaces) : workspaces) {
+    const sec = document.createElement('div');
+    sec.className = 'ws';
+    sec.innerHTML = '<div class="ws-name"></div>';
+    sec.firstChild.textContent = ws.name;
+    for (const tab of ws.tabs) {
+      if (tab.tab) { const h = document.createElement('div'); h.className = 'ws-tab'; h.textContent = `tab ${tab.tab}`; sec.appendChild(h); }
+      for (const t of tab.terminals) {
+        const b = document.createElement('button');
+        b.className = 'ws-term';
+        b.dataset.state = t.state || '';
+        b.classList.toggle('current', t.terminal === current.addr);
+        b.innerHTML = '<span class="dot"></span><span class="n"></span><span class="k"></span>';
+        b.querySelector('.n').textContent = t.name || t.title || t.folder || t.terminal;
+        const k = b.querySelector('.k');
+        k.textContent = groupBy === 'space' ? (t.place || 'headless') : (t.space ? `${t.kind} · ${t.space}` : t.kind);
+        k.classList.toggle('claude', t.kind === 'claude');
+        b.addEventListener('click', () => {
+          closeDrawer();
+          const hash = t.kind === 'claude' ? `#/s/${t.terminal}` : `#/t/${t.terminal}`;
+          if (current.view === 'inbox') go(hash); else { history.replaceState(null, '', hash); route(); }
+        });
+        sec.appendChild(b);
+      }
+    }
+    nav.appendChild(sec);
+  }
+}
+
+function openDrawer() { drawer.classList.add('open'); drawer.setAttribute('aria-hidden', 'false'); navigator.vibrate?.(6); }
+function closeDrawer() { drawer.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true'); }
+$('#menu').addEventListener('click', openDrawer);
+drawer.addEventListener('click', (e) => { if (e.target === drawer) closeDrawer(); });
+
+// Edge swipe from the left opens it (inbox and chat; the terminal keeps its own gestures).
+(() => {
+  const panel = $('.drawer-panel');
+  let sx = null; let w = 0; let opening = false;
+  document.addEventListener('touchstart', (e) => {
+    const t = e.touches[0];
+    if (current.view === 'term') return;
+    opening = !drawer.classList.contains('open');
+    if (opening && t.clientX > 24) return;
+    if (!opening && !panel.contains(e.target) && e.target !== drawer) return;
+    sx = t.clientX; w = panel.offsetWidth;
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (sx === null) return;
+    const dx = e.touches[0].clientX - sx;
+    const x = opening ? Math.min(0, dx - w) : Math.min(0, dx);
+    if (Math.abs(dx) < 8) return;
+    drawer.classList.add('open', 'dragging');
+    panel.style.transform = `translateX(${x}px)`;
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (sx === null) return;
+    const dx = e.changedTouches[0].clientX - sx;
+    drawer.classList.remove('dragging');
+    panel.style.transform = '';
+    if (opening) { if (dx > w * 0.3) openDrawer(); else closeDrawer(); }
+    else if (dx < -w * 0.3) closeDrawer(); else openDrawer();
+    sx = null;
+  });
+})();
+
+// ---------- devices ----------
+const devSheet = $('#devices-sheet');
+
+function devRow(d) {
+  const el = document.createElement('div');
+  el.className = 'dev' + (d.approved ? '' : ' pending');
+  el.innerHTML = '<div class="info"><div class="name"><span class="l"></span><span class="code"></span><span class="me"></span></div><div class="sub"></div></div>';
+  el.querySelector('.l').textContent = d.label;
+  el.querySelector('.code').textContent = d.code;
+  el.querySelector('.me').textContent = d.current ? 'this device' : '';
+  const since = (iso) => { const a = ago(Date.parse(iso)); return a === 'now' ? 'just now' : `${a} ago`; };
+  el.querySelector('.sub').textContent = d.approved
+    ? `Last used ${d.lastSeen ? since(d.lastSeen) : 'not since this update'} · paired ${new Date(d.created).toLocaleDateString()}`
+    : `Wants to pair · ${since(d.created)}`;
+  const act = (cls, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = `chip ${cls}`; b.textContent = text; b.onclick = fn; el.appendChild(b); };
+  if (!d.approved) act('approve', 'Approve', () => devAction(`/api/devices/${d.id}/approve`, 'POST', 'Approved'));
+  act('revoke', d.approved ? 'Revoke' : 'Ignore', () => {
+    if (d.current && !confirm('Revoke this device? You will need another approved device to get back in.')) return;
+    devAction(`/api/devices/${d.id}`, 'DELETE', d.approved ? 'Revoked' : 'Removed');
+  });
+  return el;
+}
+
+async function devAction(url, method, done) {
+  navigator.vibrate?.(10);
+  const r = await fetch(url, { method }).catch(() => null);
+  if (!r?.ok) return toast('Failed');
+  const body = await r.json().catch(() => ({}));
+  toast(done);
+  if (body.self) return location.reload();
+  loadDevices();
+}
+
+async function loadDevices() {
+  const list = $('#dev-list');
+  const r = await fetch('/api/devices').catch(() => null);
+  if (!r?.ok) { list.textContent = 'Could not load devices.'; return; }
+  list.replaceChildren(...(await r.json()).map(devRow));
+}
+
+function openDevices() { closeDrawer(); loadDevices(); if (!devSheet.open) devSheet.showModal(); }
+$('#open-devices').addEventListener('click', openDevices);
+let usageMod = null;
+$('#open-usage').addEventListener('click', async () => {
+  closeDrawer();
+  usageMod ||= (await import('./usage.js')).createUsage({ toast });
+  usageMod.open();
+});
+devSheet.querySelector('.done').addEventListener('click', () => devSheet.close());
+devSheet.querySelector('.prune').addEventListener('click', async () => {
+  const r = await fetch('/api/devices/prune', { method: 'POST' }).then((x) => x.json()).catch(() => null);
+  toast(r ? `Removed ${r.removed} unused` : 'Failed');
+  loadDevices();
+});
+
+// ---------- version: what the server runs vs. what this phone loaded ----------
+function showVersion(st) {
+  if (!st.version) return;
+  const server = `${st.version}${st.commit ? ` · ${st.commit}` : ''}`;
+  const app = document.querySelector('meta[name="pc-build"]')?.content || '';
+  const el = $('#app-version');
+  el.onclick = null; el.classList.remove('stale');
+  if (!app || app.startsWith('%%') || app === server) { el.textContent = `v${server}`; return; }
+  // The phone is still on cached files from an older build: say so, and offer a reload.
+  el.textContent = `server v${server} · app v${app} — tap to update`;
+  el.classList.add('stale');
+  el.onclick = async () => {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    await reg?.update().catch(() => {});
+    location.reload();
+  };
+}
+
+// ---------- pairing (this browser is not approved yet) ----------
+function showPairing(code) {
+  const p = $('#pairing');
+  p.querySelector('.pair-code').textContent = code;
+  p.querySelector('.pc').textContent = code;
+  p.hidden = false;
+  const poll = setInterval(async () => {
+    const r = await fetch('/api/state').catch(() => null);
+    if (r?.ok) { clearInterval(poll); location.reload(); }
+    else if (r?.status === 403) {
+      const b = await r.json().catch(() => ({}));
+      // Ignored/expired: the next page load asks again with a new code.
+      if (b.error !== 'pending') { clearInterval(poll); location.reload(); }
+      else if (b.code !== code) { p.querySelector('.pair-code').textContent = b.code; p.querySelector('.pc').textContent = b.code; code = b.code; }
+    }
+  }, 3000);
+}
+
+// ---------- live connection ----------
+function connect() {
+  const es = new EventSource('/api/events');
+  es.addEventListener('sessions', (e) => render(JSON.parse(e.data)));
+  es.addEventListener('workspaces', (e) => { workspaces = JSON.parse(e.data); renderDrawer(); });
+  es.addEventListener('pl-links', (e) => pl.setLinks(JSON.parse(e.data)));
+  es.addEventListener('pl-status', (e) => pl.setStatus(JSON.parse(e.data)));
+  es.addEventListener('pl-message', (e) => {
+    const m = JSON.parse(e.data);
+    if (!PANE && m.needs_answer && m.state !== 'answered') play('message');
+    pl.addMessage(m);
+  });
+  es.addEventListener('pl-update', (e) => pl.update(JSON.parse(e.data)));
+  es.addEventListener('pl-inbox', (e) => pl.setInbox(JSON.parse(e.data)));
+  // (Re)connected: catch up on peerlink messages that arrived while we were away.
+  es.onopen = () => { $('#conn').classList.add('live'); if (!PANE) pl.load(); };
+  es.onerror = () => $('#conn').classList.remove('live');
+  // Battery: no sockets while hidden; push wakes us instead. Leaving also detaches the
+  // terminal, so the desk gets its size back.
+  const onVis = () => {
+    if (document.visibilityState !== 'hidden') return;
+    es.close(); chat.close(); termMod?.close();
+    $('#conn').classList.remove('live');
+    document.removeEventListener('visibilitychange', onVis);
+    const back = () => {
+      if (document.visibilityState !== 'visible') return;
+      document.removeEventListener('visibilitychange', back);
+      connect();
+      openCurrent();
+    };
+    document.addEventListener('visibilitychange', back);
+  };
+  document.addEventListener('visibilitychange', onVis);
+}
+
+// ---------- push ----------
+function b64ToBytes(b64) {
+  const s = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4));
+  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+}
+
+async function setupPush(vapidKey) {
+  const btn = $('#push');
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+  const reg = await navigator.serviceWorker.ready;
+  const existing = await reg.pushManager.getSubscription();
+  const subscribe = async () => {
+    const sub = existing || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(vapidKey) });
+    await fetch('/api/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub) });
+    return sub;
+  };
+  if (Notification.permission === 'granted') {
+    await subscribe();
+    btn.hidden = false;
+    btn.classList.add('on');
+    btn.setAttribute('aria-label', 'Send a test alert'); btn.title = 'Send a test alert';
+    btn.onclick = async () => { navigator.vibrate?.(10); const r = await fetch('/api/test-push', { method: 'POST' }).then((x) => x.json()); toast(`Sent to ${r.sent} device(s)`); };
+  } else if (Notification.permission !== 'denied') {
+    btn.hidden = false;
+    btn.onclick = async () => {
+      if (await Notification.requestPermission() === 'granted') { await subscribe(); toast('Alerts on'); setupPush(vapidKey); }
+    };
+  }
+}
+
+// ---------- boot ----------
+try {
+  const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+  if (cached) render(cached, { animate: false });
+} catch {}
+
+if ('serviceWorker' in navigator && !PANE) {
+  // A new version took over: reload once so the shell and its modules match.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.register('/sw.js');
+}
+navigator.serviceWorker?.addEventListener('message', (e) => {
+  if (e.data?.type === 'approval-result') toast(e.data.text);
+  if (e.data?.type === 'navigate' && e.data.hash) go(e.data.hash);
+});
+
+// ---------- desk pane ----------
+if (PANE) {
+  // Desk shortcuts work from inside a pane too (before xterm or a text box sees them).
+  window.addEventListener('keydown', (e) => {
+    const action = actionFor(e);
+    if (!action) return;
+    e.preventDefault(); e.stopPropagation();
+    toDesk({ type: 'key', action });
+  }, true);
+  const focused = () => toDesk({ type: 'focus' });
+  window.addEventListener('pointerdown', focused, true);
+  window.addEventListener('focusin', focused, true);
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin || !e.data?.pc) return;
+    if (e.data.type === 'open' && e.data.hash) { paneStack.length = 0; history.replaceState(null, '', e.data.hash); route(); }
+    if (e.data.type === 'focus-in') {
+      if (current.view === 'term') termMod?.focus();
+      else if (current.view === 'chat') $('#reply').focus({ preventScroll: true });
+    }
+  });
+}
+
+route();
+fetch('/api/state').then(async (r) => {
+  const st = await r.json();
+  if (r.status === 403 && st.error === 'pending') return showPairing(st.code);
+  // No device cookie at all (page came from the cache): ask for one, then start over, once.
+  if (r.status === 401) {
+    let tried = false; try { tried = sessionStorage.getItem('pc.pair') === '1'; sessionStorage.setItem('pc.pair', '1'); } catch {}
+    if (!tried) { await fetch('/', { headers: { 'X-PC-Pair': '1' }, cache: 'no-store' }); return location.reload(); }
+    return toast('Not paired: reload the page');
+  }
+  try { sessionStorage.removeItem('pc.pair'); } catch {}
+  showVersion(st);
+  render(st.sessions, { animate: false });
+  if (!PANE) setupPush(st.vapidKey);
+}).catch(() => toast('Offline'));
+connect();

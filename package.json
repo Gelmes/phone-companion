@@ -1,0 +1,29 @@
+{
+  "name": "phone-companion",
+  "version": "0.19.0",
+  "private": true,
+  "type": "module",
+  "description": "Self-hosted phone PWA for Claude Code alerts, approvals, chat and terminals on this laptop.",
+  "scripts": {
+    "start": "node scripts/supervise.mjs start",
+    "stop": "node scripts/supervise.mjs stop",
+    "restart": "node scripts/supervise.mjs restart",
+    "status": "node scripts/supervise.mjs status",
+    "dev": "node server/index.js",
+    "devices": "node scripts/devices.mjs",
+    "autostart": "pwsh scripts/install-autostart.ps1",
+    "serve": "tailscale serve --bg 8787",
+    "unserve": "tailscale serve --https=443 off"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@highlightjs/cdn-assets": "^11.11.1",
+    "@lydell/node-pty": "^1.2.0-beta.18",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "web-push": "^4.0.0",
+    "ws": "^8.23.0"
+  }
+}

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d0f12">
+  <meta name="color-scheme" content="dark">
+  <meta name="pc-build" content="%%PC_BUILD%%">
+  <title>Companion Desk</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/term.css">
+  <link rel="stylesheet" href="/desk.css">
+  <script type="module" src="/desk.js"></script>
+</head>
+<body class="desk">
+  <header class="desk-bar">
+    <button type="button" id="desk-side-btn" class="icon-btn" title="Sessions sidebar (Ctrl+Shift+B)" aria-label="Sessions sidebar">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/></svg>
+    </button>
+    <nav id="desk-tabs" class="desk-tabs" role="tablist"></nav>
+    <button type="button" id="desk-new-tab" class="icon-btn" title="New tab (Ctrl+Shift+T / Alt+T)" aria-label="New tab">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <span class="desk-gap"></span>
+    <button type="button" id="desk-layout" class="chip" title="Rearrange (Ctrl+Shift+L)">Layout</button>
+    <button type="button" id="desk-palette-btn" class="chip" title="Command palette (Ctrl+Shift+P)">⌘ Palette</button>
+    <button type="button" id="desk-help-btn" class="icon-btn" title="Shortcuts (Ctrl+?)" aria-label="Shortcuts">?</button>
+    <a href="/" class="chip" title="The phone view">App</a>
+  </header>
+  <div class="desk-body">
+    <aside id="desk-side" class="desk-side"></aside>
+    <main id="desk-main" class="desk-main"></main>
+  </div>
+
+  <dialog id="desk-palette" class="sheet desk-palette">
+    <input type="search" class="pal-q" placeholder="Open a session or run an action…" autocomplete="off">
+    <div class="pal-list"></div>
+  </dialog>
+  <dialog id="desk-help" class="sheet desk-help">
+    <h2>Desk shortcuts</h2>
+    <p class="hint-l">The same keys as herdr. They work inside panes too, terminals included.</p>
+    <div class="help-list"></div>
+    <div class="sheet-actions"><button type="button" class="chip done">Close</button></div>
+  </dialog>
+  <div id="toast" class="toast" role="status"></div>
+</body>
+</html>

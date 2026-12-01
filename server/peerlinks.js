@@ -1,0 +1,53 @@
+// The peerlink daemons phone-companion talks to, one paired-app client each: this PC's ('local',
+// always there) and other machines you add from the phone. The list is kept in
+// peerlinks.json ([{id, label, url}]); each machine's token sits in its own peerlink-<id>.json.
+import fs from 'node:fs';
+import path from 'node:path';
+import { STATE_DIR } from './store.js';
+import { makePeerClient } from './peerclient.js';
+
+const FILE = path.join(STATE_DIR, 'peerlinks.json');
+
+const load = () => { try { const l = JSON.parse(fs.readFileSync(FILE, 'utf8')); return Array.isArray(l) ? l : []; } catch { return []; } };
+const save = (l) => { fs.writeFileSync(FILE + '.tmp', JSON.stringify(l, null, 2)); fs.renameSync(FILE + '.tmp', FILE); };
+
+export function makePeerLinks({ push, broadcast }) {
+  const local = makePeerClient({ push, broadcast });
+  const clients = new Map([['local', local]]);
+  for (const l of load()) clients.set(l.id, makePeerClient({ push, broadcast, link: l }));
+
+  const list = () => [...clients.values()].map((c) => c.link).filter((l) => l.id !== 'local');
+  const infos = () => [...clients.values()].map((c) => c.info());
+
+  function add({ label, url }) {
+    const name = String(label || '').trim().slice(0, 40);
+    let u;
+    try { u = new URL(String(url || '').trim()); } catch { throw Object.assign(new Error('that isn’t a URL (e.g. http://100.64.0.2:7899)'), { status: 400 }); }
+    if (!/^https?:$/.test(u.protocol)) throw Object.assign(new Error('the URL must start with http:// or https://'), { status: 400 });
+    const base = `${u.protocol}//${u.host}`;
+    if (!name) throw Object.assign(new Error('give the machine a name'), { status: 400 });
+    if ([...clients.values()].some((c) => c.link.label.toLowerCase() === name.toLowerCase())) throw Object.assign(new Error('a machine has that name already'), { status: 409 });
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'pc';
+    let id = slug === 'local' ? 'local-2' : slug;
+    for (let n = 2; clients.has(id); n++) id = `${slug}-${n}`;
+    const link = { id, label: name, url: base };
+    clients.set(id, makePeerClient({ push, broadcast, link }));
+    save(list());
+    console.log(`[pl] added machine ${id} at ${base}`);
+    broadcast('pl-links', infos());
+    return clients.get(id).info();
+  }
+
+  function remove(id) {
+    if (id === 'local') throw Object.assign(new Error('this PC’s peerlink can’t be removed'), { status: 400 });
+    const c = clients.get(id);
+    if (!c) throw Object.assign(new Error('no such machine'), { status: 404 });
+    c.stop();
+    clients.delete(id);
+    save(list());
+    console.log(`[pl] removed machine ${id}`);
+    broadcast('pl-links', infos());
+  }
+
+  return { local, get: (id) => clients.get(id || 'local'), infos, add, remove };
+}

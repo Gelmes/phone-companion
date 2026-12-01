@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#0d0f12">
+  <meta name="color-scheme" content="dark">
+  <meta name="pc-build" content="%%PC_BUILD%%">
+  <title>Companion</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/chat.css">
+  <link rel="stylesheet" href="/vendor/xterm.css">
+  <link rel="stylesheet" href="/term.css">
+  <link rel="stylesheet" href="/diff.css">
+  <link rel="stylesheet" href="/vendor/hljs/github-dark.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <section id="inbox" class="view">
+    <header class="bar">
+      <button id="menu" class="icon-btn" aria-label="Workspaces">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 7h16M4 12h16M4 17h10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      </button>
+      <nav class="tabs" role="tablist">
+        <button type="button" id="tab-sessions" class="tab on" role="tab">Sessions</button>
+        <button type="button" id="tab-pl" class="tab" role="tab">Peerlink <span id="pl-badge" class="tab-badge" hidden></span></button>
+      </nav>
+      <span id="conn" class="conn" title="Live connection"></span>
+      <button id="push" class="icon-btn push-btn" aria-label="Enable alerts" title="Enable alerts" hidden>
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+          <path class="slash" d="M3 3l18 18"/>
+        </svg>
+      </button>
+    </header>
+    <div id="sessions-pane">
+      <main id="list" class="list" aria-live="polite"></main>
+      <p id="empty" class="empty" hidden>No Claude sessions running in hc.</p>
+    </div>
+    <div id="pl" hidden>
+      <main id="pl-list" class="list"></main>
+    </div>
+  </section>
+
+  <section id="chat" class="view" hidden>
+    <header class="bar chat-bar">
+      <button id="back" class="icon-btn" aria-label="Back">
+        <svg viewBox="0 0 24 24" width="24" height="24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <span class="dot"></span>
+      <div class="ttl"><strong id="chat-title"></strong><span id="chat-sub"></span></div>
+      <button id="stop" class="chip stop" hidden>Stop</button>
+      <button id="to-diff" class="icon-btn" aria-label="Changes in this repo" title="Changes">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v4a5 5 0 0 0 5 5h4.5M18 15.5v-4a5 5 0 0 0-5-5H8.5"/></svg>
+      </button>
+      <button id="to-term" class="icon-btn" aria-label="Open terminal">
+        <svg viewBox="0 0 24 24" width="22" height="22"><rect x="3" y="4.5" width="18" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 10l3 2.5L7 15M12.5 15H17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    <button id="chat-more" class="icon-btn" aria-label="Agent: show in herdr, end" title="Show in herdr · End">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+      </button>
+    </header>
+    <div id="msgs" class="msgs">
+      <p id="chat-conn" class="chat-conn" hidden><span class="txt"></span> <button type="button" class="chip">Retry</button></p>
+      <p id="chat-exact" class="hint" hidden>Showing the newest transcript in this folder. It switches to this terminal's own session after its next prompt.</p>
+      <button id="earlier" class="chip earlier" hidden>Load earlier</button>
+    </div>
+    <div id="chat-approval" class="approval-bar" hidden>
+      <div class="ask"><span class="tool"></span><code class="summary"></code></div>
+      <button type="button" id="approval-diff" class="link-btn">See what changed so far ›</button>
+      <div class="buttons">
+        <button class="deny">Deny</button>
+        <button class="allow">Allow</button>
+      </div>
+    </div>
+    <div id="attach-tray" class="attach-tray" hidden></div>
+    <form id="composer" class="composer" autocomplete="off">
+      <button type="button" id="attach" class="icon-btn attach" aria-label="Attach images">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg>
+      </button>
+      <input type="file" id="attach-input" accept="image/*" multiple hidden>
+      <textarea id="reply" rows="1" placeholder="Reply to Claude…" enterkeyhint="send"></textarea>
+      <button type="button" id="mic" class="icon-btn mic" aria-label="Dictate">
+        <svg viewBox="0 0 24 24" width="22" height="22"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <button type="submit" class="icon-btn send" aria-label="Send">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </form>
+  </section>
+
+  <section id="term" class="view" hidden>
+    <header class="bar chat-bar">
+      <button class="icon-btn back" aria-label="Back">
+        <svg viewBox="0 0 24 24" width="24" height="24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="ttl"><strong id="term-title"></strong><span id="term-sub">Terminal</span></div>
+      <span id="term-status" class="chip status" hidden></span>
+      <button id="to-chat" class="icon-btn" aria-label="Open chat" hidden>
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      </button>
+    <button id="term-more" class="icon-btn" aria-label="Agent: show in herdr, end" title="Show in herdr · End">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+      </button>
+    </header>
+    <div id="xterm" class="xterm-host"></div>
+    <div id="dpad" class="dpad" hidden aria-label="Arrow pad: tap the middle for Enter; drag the handle (or hold the middle) to move it">
+      <b class="grip" aria-hidden="true">⠿</b><span class="u">▲</span><span class="l">◀</span><span class="c">⏎</span><span class="r">▶</span><span class="d">▼</span>
+    </div>
+    <div id="keybar" class="keybar"></div>
+  </section>
+
+  <section id="diff" class="view" hidden>
+    <header class="bar chat-bar">
+      <button class="icon-btn back" aria-label="Back">
+        <svg viewBox="0 0 24 24" width="24" height="24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="ttl"><strong id="diff-title">Changes</strong><span id="diff-sub"></span></div>
+      <button id="diff-wrap" class="icon-btn" aria-label="Wrap long lines" title="Wrap long lines">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M15 16l-2 2 2 2M4 18h5"/></svg>
+      </button>
+      <button id="diff-refresh" class="icon-btn" aria-label="Refresh" title="Refresh">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>
+      </button>
+    </header>
+    <main id="diff-body" class="diff-body"></main>
+  </section>
+
+  <section id="file" class="view" hidden>
+    <header class="bar chat-bar">
+      <button class="icon-btn back" aria-label="Back">
+        <svg viewBox="0 0 24 24" width="24" height="24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="ttl"><strong id="file-title">File</strong><span id="file-sub"></span></div>
+      <button id="file-up" class="icon-btn" aria-label="Open the folder" title="Folder">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 16v-5M9.5 13.5 12 11l2.5 2.5"/></svg>
+      </button>
+      <button id="file-raw" class="icon-btn" aria-label="Open or download the file" title="Download">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+      </button>
+    </header>
+    <main id="file-body" class="diff-body"></main>
+  </section>
+
+  <dialog id="keys-sheet" class="sheet">
+    <h2>Key bar</h2>
+    <p class="hint-l">In the bar. Drag a key to reorder it, ✕ removes it.</p>
+    <div class="in-bar chips"></div>
+    <p class="hint-l">Add keys</p>
+    <div class="avail chips"></div>
+    <label class="opt"><input type="checkbox" id="observe-toggle"> Watch only (never types or resizes the desk terminal)</label>
+    <div class="sheet-actions"><button type="button" class="chip reset">Reset</button><button type="button" class="chip done">Done</button></div>
+  </dialog>
+
+  <dialog id="cmd-sheet" class="sheet cmd-sheet">
+    <input type="search" class="cmd-q" placeholder="Search commands…" autocomplete="off" enterkeyhint="go">
+    <div class="cmd-list"></div>
+    <div class="sheet-actions"><button type="button" class="chip done">Close</button></div>
+  </dialog>
+
+  <aside id="drawer" class="drawer" aria-hidden="true">
+    <div class="drawer-panel">
+      <h2>Workspaces</h2>
+      <nav id="ws-list"></nav>
+      <div class="drawer-foot"><button type="button" id="open-devices" class="chip devices-btn">Devices</button><button type="button" id="open-usage" class="chip devices-btn">Usage</button><button type="button" id="sound-toggle" class="chip devices-btn"></button><button type="button" id="open-new-agent" class="chip devices-btn" title="Start Claude or a shell in a folder">＋ Agent</button><a href="/desk" id="open-desk" class="chip devices-btn" title="Tabs and split panes for a big screen">Desk</a><span id="app-version" class="app-version"></span></div>
+    </div>
+  </aside>
+
+  <dialog id="usage-sheet" class="sheet usage-sheet">
+    <h2>Usage</h2>
+    <div id="usage-body"></div>
+    <div class="sheet-actions"><button type="button" class="chip done">Done</button></div>
+  </dialog>
+
+  <dialog id="devices-sheet" class="sheet">
+    <h2>Devices</h2>
+    <p class="hint-l">Browsers paired with this desk. Revoking one signs it out at once; it can ask to pair again.</p>
+    <div id="dev-list" class="dev-list"></div>
+    <div class="sheet-actions"><button type="button" class="chip prune">Remove unused (7 days)</button><button type="button" class="chip done">Done</button></div>
+  </dialog>
+
+  <div id="pairing" class="pairing" hidden>
+    <h1>Waiting for approval</h1>
+    <p>This browser isn't approved yet. On a phone or browser that is, open <b>Devices</b> in the drawer and approve code</p>
+    <div class="pair-code"></div>
+    <p class="hint-l">Or at the desk: <code>node scripts/devices.mjs approve <span class="pc"></span></code></p>
+    <p class="hint-l">This page continues by itself once approved.</p>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <template id="card">
+    <article class="card" tabindex="0">
+      <div class="row">
+        <span class="dot"></span>
+        <strong class="folder"></strong>
+        <span class="space"></span>
+        <span class="branch"></span>
+        <span class="when"></span>
+      </div>
+      <div class="meta"></div>
+      <p class="msg-preview"></p>
+      <div class="approval">
+        <div class="ask"><span class="tool"></span><code class="summary"></code></div>
+        <div class="buttons">
+          <button class="deny">Deny</button>
+          <button class="allow">Allow</button>
+        </div>
+      </div>
+    </article>
+  </template>
+</body>
+</html>

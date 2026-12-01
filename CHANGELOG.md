@@ -1,0 +1,296 @@
+# Changelog
+
+The version lives in `package.json`. The app shows it, plus the git commit, at the bottom of the
+drawer, next to Devices. A `+` after the commit means uncommitted changes were running.
+
+**Releasing:** bump `version` in `package.json`, add a section here, commit, then `npm run restart`.
+The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
+Versioning: minor for a feature, patch for a fix.
+
+## 0.19.0 — 2026-11-30
+
+- **Several peerlink machines.** The Peerlink tab can connect to other PCs running peerlink, one
+  paired connection each, next to this PC's. **Agents** and **Tasks** have a machine picker
+  (green dot = connected); **+ Machine** adds one by name and address, then you pair it once in
+  that machine's peerlink. **Needs me** and **All** merge every machine, and cards name theirs.
+  Answers, approvals, read marks and notification buttons go to the machine the item came from;
+  pushes from another machine start with its name.
+- The address must reach that daemon from this PC: an SSH tunnel to a local port, or its
+  Tailscale address once its peerlink (0.9.121+) lists the tailnet under `client_remote_nets`.
+- Server: `server/peerlinks.js` keeps the list (`peerlinks.json`; each machine's token in
+  `peerlink-<id>.json`; this PC keeps `peerlink.json`). Routes: `/api/pl/@<machine>/...`, plus
+  `GET/POST /api/pl/links` and `POST /api/pl/links/<id>/remove`. Events carry `link`.
+
+## 0.18.2 — 2026-11-27
+
+- Finger scrolling works in the terminal view of a Claude session. Claude Code runs full screen (the
+  alternate screen, with mouse tracking), which has no scrollback, so the swipe now sends mouse wheel
+  events and Claude Code scrolls its own transcript. Plain shells scroll the scrollback as before.
+
+## 0.18.1 — 2026-11-25
+
+- When Claude Code compacts a conversation, the summary it writes no longer shows as a message from
+  you. It shows as a "Conversation compacted" divider; tap it to read the summary. (Claude Code marks
+  these records `isCompactSummary`.)
+
+## 0.18.0 — 2026-11-25
+- **Commands are easy to use:** every code block has a Copy button; inline code that isn't a file
+  path copies on tap. In a chat, a one-line shell command also has **▶ Run**, and so does an inline
+  `! command`: after you confirm (the command is editable), it runs in that agent's own session as
+  a `!` command (Claude Code's shell mode), so the output lands in its conversation. Refused while
+  the agent is working. Server: `POST /api/sessions/<t>/run {command}` pastes `!<command>` (checked
+  on a throwaway Claude session: the output came back in its conversation).
+- **File links with spaces and vault paths:** inline paths like `Daily6-11-25 Daily Summary.md`
+  are tappable (spaces allowed after the first slash, with a known extension; `node scripts/x.mjs`
+  stays a command). A relative path not found in the agent's folder is looked up in the vault,
+  then Projects, then Notes (config.json `fileRoots` adds more).
+
+## 0.17.2 — 2026-11-25
+- Tables in chat and peerlink no longer squash columns to a letter or two ("#7/6", "GSS/-320/8"):
+  cells keep words whole (they inherited the message's break-anywhere), cells of up to 18
+  characters never wrap, long ones wrap at about 16em, and a table wider than the screen scrolls
+  sideways.
+
+## 0.17.1 — 2026-11-25
+- Agent editing is live: peerlink 0.9.58 (commit 0349e2b) takes the five calls. Checked against
+  the daemon: GET spaces, a no-op rename (200), an unknown agent (404 "that agent isn't running").
+  The space picker shows each space's running agents and lead.
+
+## 0.17.0 — 2026-11-25
+- **Edit agents from the Agents tab:** an Edit button on each agent opens Rename, Role, Space
+  (pick one, its folder's space, no space, or a new name), Make lead / Stop leading, and Clear
+  its context. The server passes these to peerlink's paired-app API (`/api/pl/agents/<id>/config|space|clear`,
+  `/api/pl/spaces/<name>/lead`, `GET /api/pl/spaces`), with only the known fields.
+- Needs peerlink's client API to take these calls;
+  until then each edit says peerlink needs an update, and the space list falls back to the
+  spaces of running agents.
+
+## 0.16.0 — 2026-11-25
+- **PR numbers and Jira keys are links** in peerlink messages, Needs me cards, task sheets and
+  chat replies (public/refs.js). "api PR #79", "web #101" and "owner/repo#12" open
+  that PR on GitHub; a bare "#78" after one ("hub #76-#78", "then merge #101") uses the repo named
+  last, else the writer's own repo. CH-, GSS- and DEVO- keys open the Jira ticket.
+- Repo names come from `/api/repos` (server/repos.js): the Projects folders' git remotes, their
+  unique short forms (my_repo, my-repo), and short names from config.json repoAliases (e.g. api, web,
+  bootloader). Add or override with config.json `"repoAliases": { "name": "owner/repo" }`;
+  `"jiraKeys"` sets the Jira project keys.
+
+## 0.15.3 — 2026-11-25
+- Tasks tab: "Owner ← [object Object]". peerlink's task list now gives the requester as
+  `{ id, name, cwd }` (one task's record still gives a name); owner, requester and note authors
+  now take either. A task's relative file paths use that `cwd` directly.
+
+## 0.15.2 — 2026-11-25
+- Peerlink: file paths are now tappable outside the All tab too: in Needs me cards, and in a
+  task's text and record (task sheet). A relative path opens from the folder of the agent who
+  wrote it. Before, only message cards linked them.
+
+## 0.15.1 — 2026-11-25
+- Task sheet: the Jira chips showed "[object Object]". One task's record (`tasks/<id>`) gives
+  its tickets as `{ key, url }`, while the task list gives plain keys; the chips now take both.
+
+## 0.15.0 — 2026-11-25
+- **Sound effects** (public/sound.js), synthesized with Web Audio, so there are no files to load:
+  a chime when an approval or question comes in, a soft ding when the open chat's agent finishes
+  its turn, a two-note pop for a peerlink message that wants an answer, a tick when you send, and
+  short cues for allow, deny and errors. A desk pane only chimes for its own session.
+- **Setting:** "🔊 Sound" in the drawer turns them off and on; on the desk, "sound" in the palette
+  does the same. Stored per browser (`pc.sound`), shared by the desk and its panes.
+- Sounds play only while the app is open; browsers allow them after the first tap. In the
+  background, push notifications still do the alerting.
+
+## 0.14.0 — 2026-11-25
+- **Start and end agents** through the herdr window's command interface (`herdr-app do`, server/herdr.js),
+  so a new agent gets a real herdr tab, not "Headless". New agent: pick a folder (running sessions'
+  folders first, then Projects by last change, or type a path inside home), Claude or a shell, an
+  optional first message; on the desk also "split right/down" of herdr's focused pane. Opens its chat
+  (phone) or a pane (desk). With the herdr window closed it falls back to `hc run --bg` and `hc kill`.
+  End asks first, then ends the terminal and its sub-agents (`terminal.kill`).
+  Phone: "＋ Agent" in the drawer; ⋯ in the chat and terminal headers (Show in herdr, End).
+  Desk: "＋ New agent" in the sidebar, empty panes and the palette; ⇱ (show in herdr) and ⏻ (end) on
+  each pane. Routes: GET /api/herdr, GET /api/agents/folders, POST /api/agents/start|stop|focus.
+- **Desk: "From herdr"** makes one desk tab per herdr tab with the same terminals (Claude as chat,
+  others as terminal) in a grid; again later refreshes those tabs. herdr doesn't report its pane
+  sizes, so the arrangement is the desk's.
+- Fix (desk): the palette and help dialogs had no sheet styling (term.css wasn't loaded).
+- Checked end to end on a scratch server: a shell started in a background herdr tab, shown, ended.
+
+## 0.13.1 — 2026-11-25
+- Fix (Desk): a tab with a single pane showed it as a narrow strip at the left. The pane box had no
+  flex grow, so it shrank to its content; only split panes got a size (from the split).
+
+## 0.13.0 — 2026-11-25
+- **Desk** (`/desk`, or Desk in the drawer): herdr-like tabs of split panes for a big screen. Each
+  pane is a chat, terminal, Changes or file view of any session: the app itself in an iframe in
+  "pane" mode (`/?pane=1#/s/<t>`: no push, its own back stack). A sessions sidebar (click opens
+  in the active pane, Shift+click splits), a picker in empty panes, a command palette, gutters
+  you can drag, zoom, and Columns / Rows / Grid. Each pane's header switches chat ⇄ terminal.
+  The layout is kept per browser (localStorage `pc.desk.v1`). Iframes are never moved in the DOM
+  (that reloads them): the layout draws empty slots and each iframe sits over its slot.
+- **Shortcuts as in herdr** (`~/.config/herdr-app/keys.json`), working inside panes and terminals too:
+  Ctrl+Shift+O / E split right / down, Ctrl+Shift+X close, Ctrl+Shift+Z zoom, Alt+H/J/K/L (and
+  Alt+←/→) focus, Alt+Shift+H/J/K/L swap, Alt+↑/↓ cycle panes, Ctrl+1…9 or Alt+1…9 tabs, Alt+[ / ]
+  and Ctrl+PgUp/PgDn previous/next tab, Ctrl+Shift+T new tab, Ctrl+Shift+W close tab (Alt+T and Alt+W
+  where the browser keeps those), F2 rename, Ctrl+Shift+L rearrange, Ctrl+Shift+B sidebar,
+  Ctrl+Shift+P palette, Ctrl+? this list. public/keys.js.
+- Every terminal pane attaches normally, so it resizes that terminal to the pane (as the phone does).
+
+## 0.12.2 — 2026-11-25
+- Fix: the server crashed when the phone's connection dropped in the middle of sending a Peerlink
+  message, reply or task note (16:44 UTC today; the supervisor restarted it a second later). The
+  route handlers were returned without `await` inside the request's try/catch, so the error got
+  past it. Every phone request failed while the server came back. Now awaited, a dropped client is
+  logged as "client went away", and a stray rejection is logged instead of crashing.
+  Reproduced on the old code and checked on the new one with eight aborted request types.
+- The chat says "Loading the chat…" until it arrives, "Still connecting…" after 6 s with a Retry
+  button, and starts a fresh connection by itself at 15 s, after a dropped stream, or when the phone
+  comes back online. Before, it stayed blank. The server sends Mailman's chat in about 24 ms, so a
+  long wait is the phone's connection to the PC.
+- Image uploads retry twice on a network error before saying they failed.
+
+## 0.12.1 — 2026-11-25
+- Fix: opening the terminal of the agent that last restarted the server (Patrick Queen, t1k)
+  showed "t1k is the terminal you are in: attached to itself". The server inherited that terminal's
+  `HC_*` variables, and `hc attach` took them as its own location. The supervisor now starts the
+  server without them, and the terminal bridge strips them too (hc.js already did since 0.10.0).
+
+## 0.12.0 — 2026-11-25
+- **Command picker** in the terminal: a new `/cmd` key (added at the front of the key bar, also on
+  bars already customised) opens a searchable list. "Recent" holds the slash commands typed before,
+  arguments included (`/login microsoft`), from Claude Code's prompt history, this folder's first.
+  "Commands" lists Claude Code's built-ins and the skills/commands installed (personal, claude.ai,
+  project, plugins), with descriptions. Tap a row to type it at the prompt (add arguments, then
+  Enter); ⏎ on the row runs it. server/commands.js, GET /api/commands?t=<terminal>.
+- The arrow pad is easier to move and to read past: a ⠿ handle on its corner moves it at once (holding
+  the middle still works; holding an arrow now only repeats it and no longer picks the pad up), it
+  keeps the offset where you grabbed it, it can go anywhere on screen, and it is see-through until
+  touched.
+
+## 0.11.0 — 2026-11-25
+- Tasks show their **Jira tickets** (peerlink's new `task.jira`) as chips on each
+  task card and in the task sheet; tapping one opens it in Jira. The address is
+  the Jira site in config.json `jiraBaseUrl`.
+- Task sheet layout: the note box spans the sheet and grows as you type. "Add note" sits beside
+  Close in a bottom bar that stays put while the record scrolls. Before, the box was squeezed next to a
+  small Add button, with Close alone on another row.
+- Bare URLs in messages and task text are links with a short label (host + start of the path). A
+  long Teams link no longer takes half the screen.
+
+## 0.10.3 — 2026-11-24
+- Fix: Razz, Meek Hilton and Wheeliam still showed as grey "a firmware repo" shells. In their
+  herdr tabs hc reports pwsh as the foreground process although Claude runs under it, and the app
+  trusted that. A live peerlink agent in a terminal now marks it as Claude. The terminal list is
+  re-read 6 s after start, once peerlink's agents have loaded.
+
+## 0.10.2 — 2026-11-24
+- Fix: agents whose hc terminal started in another folder (e.g. a herdr tab opened in
+  a firmware repo, then `cd other-repo; claude`) showed under the wrong folder, without their
+  peerlink name, and their chat could open another session's transcript. Razz, Rex, Meek Hilton and
+  Wheeliam were affected. Each session is now matched to its agent by peerlink's `attach: hc attach
+  tX`. That gives the real folder (name, branch, Changes, file links) and the session id
+  (exact transcript).
+
+## 0.10.1 — 2026-11-24
+- Fix: the page (header included) slid sideways on live updates. Opening or leaving a chat set
+  `data-nav` on `<html>` for the slide animation and never cleared it, so every later inbox update
+  (each SSE change runs a view transition) replayed that slide. It is now cleared when the page slide
+  ends, and list updates skip their transition while one runs.
+- `scrollbar-gutter: stable` on html, so a scrollbar appearing on PC doesn't shift the page.
+
+## 0.10.0 — 2026-11-24
+- **Answer Claude's questions (AskUserQuestion) from the phone.** The inbox card and the chat
+  approval bar show each question with its options as big buttons (descriptions underneath); multiple
+  choice toggles, single choice also takes a typed answer. "Send answer(s)" drives the terminal's
+  dialog: the option's number for single choice, "Type something" + the text + Enter for a typed
+  answer, numbers then → for multiple choice, and 1 on the review screen. Before each step the server
+  checks that question is on screen; if the desk got there first it stops and says so. Sequence
+  verified on Claude Code 2.1.331 (two questions, typed answer, multiple choice, single question).
+  "Answer in the terminal instead" stays as a fallback. Plans still go to the terminal.
+- New info in Needs me no longer vanishes while you read it: read cards stay (dimmed) until you
+  leave the Peerlink tab, switch filter or put the app away. "Clear" empties the section at once.
+- The server strips `HC_*` from the environment of its hc calls, so text it types is never tagged
+  `<hc from=…>` when the server was started from an hc terminal.
+
+## 0.9.1 — 2026-11-24
+- Peerlink read/unread you can see: unread info shows a "New" badge, a dot and a blue edge; read info
+  is dimmed and badged "Read". Needs me also lists unread info in a "New info" section with Mark all
+  read; All has Mark all read too. Tab names carry counts. Read state lives in peerlink, so PC and phone
+  agree. A message counts as read after 2 s on screen (was 1 s).
+
+## 0.9.0 — 2026-11-24
+- **File viewer** (`#/f/…`): code with line numbers and colouring (jumps to `path:123`), Markdown
+  rendered or raw, images, folders to browse, anything else as a download. Opens from: file paths in
+  chat and peerlink messages (tappable code spans), files attached to peerlink messages, "Open" on
+  each file in the Changes view, and a new Files tab there (browse the repo).
+- server/files.js: read-only, limited to the home folder, symlinks resolved, deny-list for secrets
+  (.ssh, cloud creds, .env, keys, Claude credentials, ~/.peerlink, the app's own state). Raw files
+  are served sandboxed (CSP) so an SVG or HTML file can't run on the app's origin.
+- Peerlink filters are a plain row of text tabs (on PC they had stretched into a card); Agents and
+  Tasks use both columns on wide screens; Sessions | Peerlink centred on wide screens.
+
+## 0.8.2 — 2026-11-24
+- Approvals show everything: tap the approval for the full command (with its description), an edit's
+  old/new text, or a new file's start. The short summary stays for the notification.
+- Claude's questions (AskUserQuestion) and plan approvals no longer show Allow/Deny (Allow would
+  press "1"). They show the question and options in full, with "Open the terminal to answer";
+  the server refuses an Allow for them.
+
+## 0.8.1 — 2026-11-24
+- Key bar editor: drag a key by its label to reorder it (replaces the ‹ move-left button).
+
+## 0.8.0 — 2026-11-24
+- **Usage** sheet (drawer › Usage): Claude Code tokens from this PC's transcripts — last ~5 h, today,
+  7 days; tokens per day (tap a bar); by model and by project. A banner when peerlink holds agents on
+  the usage limit. server/usage.js scans ~/.claude/projects incrementally (3 s first time, then ~0.15 s),
+  caching offsets and hourly buckets in usage-cache.json.
+
+## 0.7.2 — 2026-11-24
+- Fix: after dictating and sending, the text could come back into the reply box. The app's mic is now
+  cancelled on send (stop() still delivered a late result); keyboard voice typing is committed before
+  the box is cleared, and a re-insert of the sent text within 1.5 s is cleared again.
+
+## 0.7.1 — 2026-11-24
+- Fix: in the Changes view, file cards were squeezed to empty strips when there were many files
+  (a fixed-height grid let cards with overflow:hidden shrink to nothing). Now a plain column.
+
+## 0.7.0 — 2026-11-24
+- **Changes view** (`#/g/<terminal>`): what a session changed in its repo. Uncommitted (staged, unstaged,
+  new files) or the last 15 commits; one collapsible card per file with +/− counts, line numbers and
+  syntax colouring (highlight.js, served locally); wrap toggle; refresh. Open it from the chat header
+  (branch icon) or "See what changed so far" on an approval.
+
+## 0.6.0 — 2026-11-24
+- Peerlink tab: **Agents** view (grouped by space; working/idle, context %, summary, open tasks; tap to expand;
+  Open chat; Message or send a task as you) and **Tasks** view (open first, finished on demand).
+- A task's full record in a sheet: status, owner and requester, parent and subtasks, the log; add a note.
+- Filters renamed to fit the folded phone: Needs me / All / Agents / Tasks.
+
+## 0.5.2 — 2026-11-24
+- The drawer shows the phone's own build next to the server's when they differ ("tap to update").
+- The server stamps the build into `index.html` and the service worker's cache name, so a release
+  refreshes the phone's cache without a manual bump.
+
+## 0.5.1 — 2026-11-24
+- Fix: a stray scrollbar showed at the right edge of the reply box on Android (the box was sized 2 px short).
+
+## 0.5.0 — 2026-11-24
+- Version shown in the drawer, next to Devices (version + git commit, from the server).
+- Phones no longer ask for approval again on every launch. Only a page load creates a device;
+  the cookie is `SameSite=Lax`; why each new device was created is logged (64a3fbe).
+- Chat: attach images; they are shrunk on the phone and put beside the terminal with `hc put` (214d354).
+- Alerts button is a bell icon (9bddf77).
+- Peerlink tab: every message to you, marked "needs answer" or "info", answered from the phone;
+  phone-companion is paired with peerlink as an app (d6184ea, 22665c7).
+
+## 0.4.0 — 2026-11-24
+- Always-on server: a supervisor restarts it after a crash and starts it at logon (16e4f33).
+- Device pairing: login locked to the owner, new devices need approval, Devices sheet, desk CLI (52668a9).
+
+## 0.3.0 — 2026-11-24
+- Web terminal over `hc attach`, a key bar, a D-pad, gestures, and the workspace drawer (18ec06d, 7f00e7f, 30eee2d).
+
+## 0.2.0 — 2026-11-24
+- Chat view: live transcript, reply, Stop, dictation (b8deee9).
+
+## 0.1.0 — 2026-11-20
+- Phase 1: server, hook bridge, inbox PWA, Web Push, Allow/Deny from the notification (fa7cf53, b7087a1).

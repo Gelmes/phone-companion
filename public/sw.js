@@ -1,0 +1,91 @@
+// Service worker: app-shell cache, push display, Allow/Deny straight from the notification.
+// The server replaces this with the running build's version, so a release refreshes the cache.
+const SHELL = 'pc-shell-dev';
+const ASSETS = ['/', '/index.html', '/styles.css', '/chat.css', '/app.js', '/chat.js', '/md.js', '/approval.js', '/pl.js', '/pl-agents.js', '/diff.js', '/usage.js', '/files.js', '/diff.css', '/vendor/hljs/core.mjs', '/vendor/hljs/github-dark.css', '/term.js', '/term.css', '/vendor/xterm.mjs', '/vendor/xterm.css', '/vendor/addon-fit.mjs', '/keys.js', '/agents.js', '/sound.js', '/refs.js', '/cmds.js', '/desk', '/desk.html', '/desk.js', '/desk.css', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== SHELL).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+
+// Shell: stale-while-revalidate, so launch is instant. API: always network.
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.pathname.startsWith('/api/') || e.request.headers.get('x-pc-pair')) return;
+  e.respondWith(caches.open(SHELL).then(async (cache) => {
+    const hit = await cache.match(e.request, { ignoreSearch: true });
+    const net = fetch(e.request).then((res) => { if (res.ok) cache.put(e.request, res.clone()); return res; }).catch(() => hit);
+    return hit || net;
+  }));
+});
+
+self.addEventListener('push', (e) => {
+  let p = {};
+  try { p = e.data.json(); } catch { p = { title: 'phone-companion', body: e.data?.text() }; }
+
+  if (p.type === 'close') {
+    e.waitUntil(self.registration.getNotifications({ tag: p.tag }).then((ns) => ns.forEach((n) => n.close())));
+    return;
+  }
+  const opts = {
+    body: p.body || '',
+    tag: p.tag,
+    renotify: true,
+    data: p.data || {},
+    icon: '/icons/icon-192.png',
+    badge: '/icons/badge-96.png',
+    actions: p.actions || [],
+    requireInteraction: p.type === 'approval',
+    vibrate: p.type === 'approval' ? [40, 60, 40] : [30],
+  };
+  e.waitUntil(self.registration.showNotification(p.title || 'phone-companion', opts));
+});
+
+async function notifyClients(text) {
+  const all = await self.clients.matchAll({ type: 'window' });
+  all.forEach((c) => c.postMessage({ type: 'approval-result', text }));
+}
+
+self.addEventListener('notificationclick', (e) => {
+  const n = e.notification;
+  const { approvalId } = n.data || {};
+  if (approvalId && (e.action === 'allow' || e.action === 'deny')) {
+    n.close();
+    e.waitUntil(fetch('/api/approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: approvalId, decision: e.action }),
+    }).then(async (r) => {
+      if (r.ok) return notifyClients(e.action === 'allow' ? 'Allowed' : 'Denied');
+      // Tell the user if their tap didn't land.
+      const msg = r.status === 409 ? 'Already answered at the desk' : 'Approval failed — open the app';
+      return self.registration.showNotification('phone-companion', { body: msg, tag: 'approval-result', icon: '/icons/icon-192.png' });
+    }).catch(() => self.registration.showNotification('phone-companion', { body: 'Offline — approval not sent', tag: 'approval-result' })));
+    return;
+  }
+  // A peerlink question's option button: answer it straight from the notification.
+  const { plMessage, plOptions, plLink } = n.data || {};
+  const opt = /^opt(\d)$/.exec(e.action || '');
+  if (plMessage && opt && plOptions?.[opt[1]] != null) {
+    n.close();
+    e.waitUntil(fetch(`/api/pl/${plLink && plLink !== 'local' ? `@${encodeURIComponent(plLink)}/` : ''}answer`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: plMessage, text: plOptions[opt[1]] }),
+    }).then((r) => (r.ok ? notifyClients(`Answered: ${plOptions[opt[1]]}`)
+      : self.registration.showNotification('phone-companion', { body: 'Answer failed — open the app', tag: 'approval-result', icon: '/icons/icon-192.png' })))
+      .catch(() => self.registration.showNotification('phone-companion', { body: 'Offline — answer not sent', tag: 'approval-result' })));
+    return;
+  }
+  n.close();
+  // Tapping the notification opens that session's chat.
+  const hash = n.data?.hash || (n.data?.terminal ? `#/s/${n.data.terminal}` : '');
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (all) => {
+    const win = all.find((c) => new URL(c.url).origin === self.location.origin);
+    if (!win) return self.clients.openWindow('/' + hash);
+    await win.focus();
+    if (hash) win.postMessage({ type: 'navigate', hash });
+  }));
+});

@@ -1,0 +1,5 @@
+node_modules/
+*.log
+# secrets and state live in %APPDATA%\phone-companion, never here
+config.json
+*.pem

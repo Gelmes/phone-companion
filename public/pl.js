@@ -1,0 +1,490 @@
+// Peerlink tab: every message agents send you, each marked "needs answer" or "info",
+// plus what waits on him (approvals, tasks). Answers go through the server, which talks to the
+// peerlink daemon as a paired app.
+//
+// Several machines: the server keeps one paired connection per peerlink daemon ("link": 'local'
+// is this PC). Needs me and All merge every machine (cards name theirs); Agents and Tasks show
+// the machine picked in the row above them, where machines are also added.
+import { md, linkPaths } from './md.js';
+import { linkRefs } from './refs.js';
+import { addCodeTools } from './cmds.js';
+import { createPlAgents } from './pl-agents.js';
+
+const $ = (sel, root = document) => root.querySelector(sel);
+
+function ago(sec) {
+  const s = Math.max(0, Date.now() / 1000 - sec);
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86400)}d`;
+}
+
+const STATE_LABEL = {
+  open: 'Needs answer', answered: 'Answered', dismissed: 'Dismissed', settled: 'Settled',
+  unread: 'New', read: 'Read',
+};
+
+const LOCAL = 'local';
+const keyOf = (m) => `${m.link || LOCAL}:${m.id}`;
+const pre = (link) => (link && link !== LOCAL ? `@${encodeURIComponent(link)}/` : '');
+
+export function createPeerlink({ toast, onBadge, go, openFile }) {
+  // Relative paths in an agent's message are relative to that agent's folder.
+  const openFrom = (m) => (p, line) => openFile?.(/^([A-Za-z]:[\\/]|~|\/)/.test(p) || !m.from_cwd ? p : `${m.from_cwd}\\${p}`, null, line);
+  const root = $('#pl');
+  const list = $('#pl-list');
+  const links = new Map([[LOCAL, { link: LOCAL, label: 'This PC', status: 'checking' }]]);
+  const isActive = (id) => links.get(id)?.status === 'active';
+  let sel = (() => { try { return localStorage.getItem('pc.pl.link') || LOCAL; } catch { return LOCAL; } })();
+  let messages = new Map();   // "link:id" -> message (with .link)
+  let inbox = [];             // items, each with .link
+  let filter = (() => { try { return localStorage.getItem('pc.pl.filter') || 'all'; } catch { return 'all'; } })();
+  const loaded = new Set();   // links whose messages are loaded
+  const busy = new Set();     // message keys with an answer in flight
+  const labelOf = (id) => links.get(id || LOCAL)?.label || id;
+  const many = () => links.size > 1;
+
+  async function api(path, body, method = body ? 'POST' : 'GET', link = LOCAL) {
+    const r = await fetch(`/api/pl/${pre(link)}${path}`, {
+      method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined,
+    });
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(b.error || `HTTP ${r.status}`);
+    return b;
+  }
+
+  // Agents and Tasks talk to the machine picked above them.
+  const views = createPlAgents({ api: (p, b, m) => api(p, b, m, sel), toast, go, rerender: (force) => render(force), openFile });
+
+  // Agents and tasks change without inbox events: refresh them every 10 s while on screen.
+  setInterval(async () => {
+    if (root.hidden || document.visibilityState !== 'visible' || !isActive(sel)) return;
+    if (filter !== 'agents' && filter !== 'tasks') return;
+    await views.refresh(filter);
+    render();
+  }, 10_000);
+
+  // ---------- data ----------
+  async function loadLink(link) {
+    try {
+      const [feed, box] = await Promise.all([api('messages?limit=200', null, 'GET', link), api('inbox', null, 'GET', link)]);
+      for (const k of [...messages.keys()]) if (messages.get(k).link === link) messages.delete(k);
+      for (const m of feed.messages) { const x = { ...m, link }; messages.set(keyOf(x), x); }
+      inbox = inbox.filter((i) => i.link !== link).concat((box.items || []).map((i) => ({ ...i, link })));
+      loaded.add(link);
+    } catch (e) { toast(`peerlink${link === LOCAL ? '' : ` (${labelOf(link)})`}: ${e.message}`); }
+  }
+  async function load(link) {
+    const ids = link ? [link] : [...links.keys()].filter(isActive);
+    await Promise.all(ids.filter(isActive).map(loadLink));
+    render();
+  }
+
+  function setStatus(s) {
+    const id = s.link || LOCAL;
+    const was = links.get(id)?.status;
+    links.set(id, { ...links.get(id), ...s, link: id });
+    if (s.status === 'active' && (was !== 'active' || !loaded.has(id))) load(id);
+    else {
+      if (s.status !== 'active') dropLink(id, false);
+      render();
+    }
+  }
+
+  // The machines the server knows; one removed takes its messages with it.
+  function setLinks(infos) {
+    const ids = new Set(infos.map((i) => i.link || LOCAL));
+    for (const id of [...links.keys()]) if (!ids.has(id)) { links.delete(id); dropLink(id, true); }
+    for (const i of infos) { const id = i.link || LOCAL; if (!links.has(id)) links.set(id, { ...i, link: id }); else links.set(id, { ...links.get(id), label: i.label, url: i.url }); }
+    if (!links.has(sel)) pick(LOCAL, false);
+    render();
+  }
+  function dropLink(id, all) {
+    loaded.delete(id);
+    if (!all) return;
+    for (const k of [...messages.keys()]) if (messages.get(k).link === id) messages.delete(k);
+    inbox = inbox.filter((i) => i.link !== id);
+  }
+
+  function addMessage(m) { const x = { ...m, link: m.link || LOCAL }; messages.set(keyOf(x), x); render(); }
+  function update(u) {
+    const link = u.link || LOCAL;
+    const k = `${link}:${u.id}`;
+    const m = messages.get(k);
+    if (m) { messages.set(k, { ...m, ...u, link }); render(); }
+    else if (isActive(link)) load(link);
+  }
+  // From the server: {link, items}; an older server sent the bare array (this PC's).
+  function setInbox(d) {
+    const link = Array.isArray(d) ? LOCAL : d.link || LOCAL;
+    const items = Array.isArray(d) ? d : d.items || [];
+    inbox = inbox.filter((i) => i.link !== link).concat(items.map((i) => ({ ...i, link })));
+    render();
+  }
+
+  function pick(id, save = true) {
+    sel = id;
+    if (save) try { localStorage.setItem('pc.pl.link', id); } catch {}
+  }
+
+  // ---------- actions ----------
+  async function answer(m, text) {
+    const k = keyOf(m);
+    if (busy.has(k)) return;
+    busy.add(k); render();
+    navigator.vibrate?.(14);
+    try {
+      await api('answer', { id: m.id, text }, 'POST', m.link);
+      messages.set(k, { ...m, state: 'answered', needs_answer: false });
+      document.activeElement?.blur?.();
+      toast('Sent');
+    } catch (e) { toast(e.message); }
+    busy.delete(k); render(true);
+  }
+
+  async function act(body, done, link) {
+    navigator.vibrate?.(14);
+    try { await api('inbox', body, 'POST', link); toast(done); }
+    catch (e) { toast(e.message); }
+  }
+
+  async function dismiss(m) {
+    try { await api(`messages/${m.id}/dismiss`, {}, 'POST', m.link); messages.set(keyOf(m), { ...m, state: 'dismissed', needs_answer: false }); render(); }
+    catch (e) { toast(e.message); }
+  }
+
+  // Info messages are marked read once they've been on screen for two seconds. In Needs me
+  // they stay put (dimmed) while you are looking; they're stashed when you leave the tab,
+  // switches filter or puts the app away.
+  const kept = new Set();
+  const stash = () => { if (kept.size) { kept.clear(); return true; } return false; };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && stash()) render(); });
+  const seenTimers = new Map();
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      const k = e.target.dataset.id;
+      if (e.isIntersecting && !root.hidden) {
+        if (!seenTimers.has(k)) seenTimers.set(k, setTimeout(() => markRead(k), 2000));
+      } else { clearTimeout(seenTimers.get(k)); seenTimers.delete(k); }
+    }
+  }, { threshold: 0.6 });
+
+  async function markRead(k) {
+    seenTimers.delete(k);
+    const m = messages.get(k);
+    if (!m || m.state !== 'unread') return;
+    messages.set(k, { ...m, state: 'read', read: true });
+    if (filter === 'needs') kept.add(k);   // stays in "New info" until you leave the tab
+    badge();
+    try { await api(`messages/${m.id}/read`, {}, 'POST', m.link); } catch {}
+  }
+
+  // ---------- rendering ----------
+  function badge() {
+    const waiting = [...messages.values()].filter((m) => m.needs_answer).length +
+      inbox.filter((i) => i.kind === 'approval').length;
+    const unread = [...messages.values()].filter((m) => m.state === 'unread').length;
+    onBadge?.({ waiting, unread });
+  }
+
+  function statusView(id) {
+    const s = links.get(id) || { status: 'checking' };
+    const local = id === LOCAL;
+    const name = local ? 'the desk' : s.label;
+    const box = document.createElement('div');
+    box.className = 'pl-status';
+    const st = s.status;
+    if (st === 'pending') {
+      box.innerHTML = '<h2>Waiting for approval</h2><p>On <b class="nm"></b>, open the peerlink web UI Inbox and approve <b>Pair the app "phone-companion"</b>, if it shows this code:</p><div class="pair-code"></div>';
+      $('.pair-code', box).textContent = s.code || '';
+    } else if (st === 'down') {
+      box.innerHTML = local
+        ? '<h2>peerlink is not running</h2><p>The peerlink daemon on the desk is not answering. This tab comes back by itself when it does.</p>'
+        : '<h2>Can’t reach <span class="nm"></span></h2><p>Nothing answers at <code class="url"></code>. Check that the machine is on, its peerlink is running, and the tunnel or Tailscale address is right. Over Tailscale, its peerlink (0.9.121 or later) needs this network under <b>client_remote_nets</b> in its web UI settings. This comes back by itself when it answers.</p>';
+    } else if (st === 'off') {
+      box.innerHTML = '<h2>Switched off</h2><p>This app is switched off in <b class="nm"></b>’s peerlink (Setup › Controls › Paired apps). Switch it on there to see its messages here.</p>';
+    } else if (st === 'unpaired') {
+      box.innerHTML = local
+        ? '<h2>Connect peerlink</h2><p>See every message your agents send you, and answer them from here. You approve this once in the peerlink web UI on the desk.</p><button type="button" class="pair-btn">Pair with peerlink</button>'
+        : '<h2>Pair with <span class="nm"></span></h2><p>You approve this once in that machine’s peerlink web UI (its Inbox shows a code to match).</p><button type="button" class="pair-btn">Pair</button>';
+      $('.pair-btn', box).onclick = async () => {
+        try { setStatus(await api('pair', {}, 'POST', id)); } catch (e) { toast(e.message); }
+      };
+    } else {
+      box.innerHTML = `<p class="muted">Connecting to ${local ? 'peerlink' : '<span class="nm"></span>'}…</p>`;
+    }
+    for (const n of box.querySelectorAll('.nm')) n.textContent = name;
+    const u = $('.url', box); if (u) u.textContent = s.url || '';
+    if (!local) {
+      const rm = document.createElement('button');
+      rm.type = 'button'; rm.className = 'chip pl-rm'; rm.textContent = 'Remove this machine';
+      rm.onclick = async () => {
+        if (!confirm(`Remove ${s.label} from this app? Its pairing is forgotten; you can add it again later.`)) return;
+        try { await api(`links/${encodeURIComponent(id)}/remove`, {}); toast('Removed'); } catch (e) { toast(e.message); }
+      };
+      box.appendChild(rm);
+    }
+    return box;
+  }
+
+  // The machine picker above Agents and Tasks (and where machines are added).
+  function machineRow() {
+    const row = document.createElement('div');
+    row.className = 'pl-machines';
+    for (const [id, s] of links) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = `chip pl-machine st-${s.status}`; b.classList.toggle('on', id === sel);
+      b.textContent = s.label || id;
+      b.title = s.status;
+      b.onclick = () => {
+        if (id === sel) return;
+        pick(id);
+        if (isActive(id) && (filter === 'agents' || filter === 'tasks')) views.refresh(filter).then(() => render());
+        render(true);
+      };
+      row.appendChild(b);
+    }
+    const add = document.createElement('button');
+    add.type = 'button'; add.className = 'chip pl-machine add'; add.textContent = '+ Machine';
+    add.onclick = addMachine;
+    row.appendChild(add);
+    return row;
+  }
+
+  function addMachine() {
+    const d = document.createElement('dialog');
+    d.className = 'sheet ag-sheet';
+    d.innerHTML = `<h2>Add a machine</h2>
+      <p class="hint-l">Another PC running peerlink. This PC connects to it, so the address must work from here: an SSH tunnel (for example <code>http://127.0.0.1:7900</code>) or its Tailscale address on port 7899. You then pair once, approving it in that machine’s peerlink.</p>
+      <input class="ag-q nm" placeholder="Name (e.g. Lab PC)" maxlength="40" autocomplete="off">
+      <input class="ag-q url" placeholder="http://100.x.y.z:7899" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" style="margin-top:8px">
+      <div class="sheet-actions"><button type="button" class="chip cancel">Cancel</button><button type="button" class="chip go">Add</button></div>`;
+    d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+    d.addEventListener('close', () => d.remove());
+    $('.cancel', d).onclick = () => d.close();
+    const go = $('.go', d);
+    go.onclick = async () => {
+      go.disabled = true;
+      try {
+        const info = await api('links', { label: $('.nm', d).value, url: $('.url', d).value });
+        links.set(info.link, info);
+        pick(info.link);
+        if (filter !== 'agents' && filter !== 'tasks') { filter = 'agents'; try { localStorage.setItem('pc.pl.filter', filter); } catch {} }
+        d.close();
+        render(true);
+      } catch (e) { toast(e.message); go.disabled = false; }
+    };
+    document.body.append(d);
+    d.showModal();
+    $('.nm', d).focus();
+  }
+
+  // The machine a card came from, when there is more than one.
+  function machineTag(el, link) {
+    if (!many()) return;
+    const t = document.createElement('span');
+    t.className = 'space machine';
+    t.textContent = labelOf(link);
+    $('.from', el).after(t);
+  }
+
+  function approvalCard(item) {
+    const el = document.createElement('article');
+    el.className = 'card pl-card needs';
+    el.innerHTML = `<div class="row"><strong class="from"></strong><span class="badge needs">${item.kind === 'approval' ? 'Approval' : item.kind === 'task' ? 'Task for you' : 'Feedback'}</span><span class="when"></span></div>
+      <div class="title"></div><div class="body md"></div><div class="buttons"></div>`;
+    $('.from', el).textContent = item.who || 'an agent';
+    machineTag(el, item.link);
+    $('.when', el).textContent = ago(item.since);
+    $('.title', el).textContent = item.title;
+    $('.body', el).innerHTML = md(item.text || '');
+    views.linkFiles($('.body', el), item.who);
+    const btns = $('.buttons', el);
+    const b = (cls, text, fn) => { const x = document.createElement('button'); x.className = cls; x.textContent = text; x.onclick = fn; btns.appendChild(x); };
+    if (item.kind === 'approval') {
+      b('deny', 'Deny', () => act({ kind: 'approval', id: item.id, action: 'deny' }, 'Denied', item.link));
+      b('allow', 'Approve', () => act({ kind: 'approval', id: item.id, action: 'approve' }, 'Approved', item.link));
+    } else if (item.kind === 'task') {
+      b('deny', 'Failed', () => act({ kind: 'task', id: item.id, action: 'failed' }, 'Marked failed', item.link));
+      b('allow', 'Done', () => act({ kind: 'task', id: item.id, action: 'done' }, 'Marked done', item.link));
+    } else btns.remove();
+    return el;
+  }
+
+  function messageCard(m) {
+    const el = document.createElement('article');
+    const needs = m.needs_answer;
+    const k = keyOf(m);
+    el.className = `card pl-card ${needs ? 'needs' : ''} ${m.state === 'unread' ? 'unread' : m.kind === 'info' ? 'seen' : ''}`;
+    el.dataset.id = k;
+    const label = m.kind === 'task' ? `Task · ${m.state}` : STATE_LABEL[m.state] || m.state;
+    el.innerHTML = `<div class="row"><strong class="from"></strong><span class="space"></span><span class="badge"></span><span class="when"></span></div>
+      <div class="body md"></div>`;
+    $('.from', el).textContent = m.from_name || m.from || 'agent';
+    machineTag(el, m.link);
+    const sp = $('.space:not(.machine)', el); sp.textContent = m.from_space || ''; sp.hidden = !m.from_space;
+    const bd = $('.badge', el); bd.textContent = label; bd.classList.add(needs ? 'needs' : m.kind === 'info' ? 'info' : 'done');
+    $('.when', el).textContent = ago(m.ts);
+    const body = $('.body', el);
+    body.innerHTML = md(m.text || '');
+    linkPaths(body, openFrom(m));
+    linkRefs(body, m.from_cwd);
+    addCodeTools(body, { toast });
+    if (m.files?.length) {
+      const fl = document.createElement('div'); fl.className = 'pl-files';
+      for (const p of m.files) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'chip';
+        b.textContent = `📎 ${String(p).split(/[\\/]/).pop()}`; b.title = p;
+        b.onclick = (e) => { e.stopPropagation(); openFrom(m)(p, null); };
+        fl.appendChild(b);
+      }
+      el.appendChild(fl);
+    }
+    if (m.text && m.text.length > 600) {
+      body.classList.add('clamp');
+      body.onclick = () => body.classList.remove('clamp');
+    }
+
+    if (needs && m.kind === 'question') {
+      if (m.options?.length) {
+        const opts = document.createElement('div');
+        opts.className = 'pl-opts';
+        for (const o of m.options) {
+          const x = document.createElement('button');
+          x.type = 'button'; x.className = 'chip'; x.textContent = o; x.disabled = busy.has(k);
+          x.onclick = () => answer(m, o);
+          opts.appendChild(x);
+        }
+        el.appendChild(opts);
+      }
+      if (m.default) {
+        const d = document.createElement('p'); d.className = 'pl-default';
+        d.textContent = `If you don't answer: ${m.default}`;
+        el.appendChild(d);
+      }
+      const form = document.createElement('form');
+      form.className = 'pl-reply';
+      form.innerHTML = '<textarea rows="1" placeholder="Reply…"></textarea><button type="submit" class="chip">Send</button><button type="button" class="chip dismiss">Dismiss</button>';
+      const ta = $('textarea', form);
+      ta.addEventListener('input', () => {
+        ta.style.height = 'auto';
+        const h = ta.scrollHeight + (ta.offsetHeight - ta.clientHeight);   // include the border
+        ta.style.height = `${Math.min(h, 160)}px`;
+        ta.style.overflowY = h > 160 ? 'auto' : 'hidden';
+      });
+      form.onsubmit = (e) => { e.preventDefault(); if (ta.value.trim()) answer(m, ta.value.trim()); };
+      $('.dismiss', form).onclick = () => dismiss(m);
+      el.appendChild(form);
+    } else if (needs && m.kind === 'task' && m.task) {
+      const btns = document.createElement('div'); btns.className = 'buttons';
+      btns.innerHTML = '<button class="deny">Failed</button><button class="allow">Done</button>';
+      $('.deny', btns).onclick = () => act({ kind: 'task', id: m.task, action: 'failed' }, 'Marked failed', m.link);
+      $('.allow', btns).onclick = () => act({ kind: 'task', id: m.task, action: 'done' }, 'Marked done', m.link);
+      el.appendChild(btns);
+    }
+    if (m.state === 'unread') io.observe(el);
+    return el;
+  }
+
+  // While you type a reply, hold re-renders (they would close the keyboard); catch up on blur.
+  let deferred = false;
+  list.addEventListener('focusout', () => setTimeout(() => {
+    if (deferred && !list.contains(document.activeElement)) { deferred = false; render(); }
+  }, 0));
+
+  function render(force = false) {
+    badge();
+    if (!force && document.activeElement?.tagName === 'TEXTAREA' && list.contains(document.activeElement)) { deferred = true; return; }
+    // Keep a half-typed reply across re-renders.
+    const drafts = new Map([...list.querySelectorAll('.pl-card[data-id]')].map((c) => [c.dataset.id, $('textarea', c)?.value]).filter(([, v]) => v));
+    io.disconnect();
+    list.replaceChildren();
+    // Nothing connected yet: the pairing screen (for the picked machine, with the picker when
+    // there are several).
+    if (![...links.keys()].some(isActive)) {
+      if (many()) list.appendChild(machineRow());
+      list.appendChild(statusView(links.has(sel) ? sel : LOCAL));
+      return;
+    }
+
+    const seg = document.createElement('div');
+    seg.className = 'seg pl-seg';
+    const all = [...messages.values()];
+    const nNeeds = all.filter((m) => m.needs_answer).length + inbox.filter((i) => i.kind === 'approval' || i.kind === 'task').length;
+    const nNew = all.filter((m) => m.state === 'unread').length;
+    const counts = { needs: nNeeds ? String(nNeeds) : '', all: nNew ? `${nNew} new` : '' };
+    for (const [id, text] of [['needs', 'Needs me'], ['all', 'All'], ['agents', 'Agents'], ['tasks', 'Tasks']]) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = text; b.classList.toggle('on', filter === id);
+      if (counts[id]) { const c = document.createElement('span'); c.className = `seg-count${id === 'needs' ? ' hot' : ''}`; c.textContent = counts[id]; b.append(' ', c); }
+      b.onclick = () => {
+        if (filter !== id) stash();
+        filter = id; try { localStorage.setItem('pc.pl.filter', id); } catch {}
+        if ((id === 'agents' || id === 'tasks') && isActive(sel)) views.refresh(id).then(() => render());
+        render(true);
+      };
+      seg.appendChild(b);
+    }
+    list.appendChild(seg);
+    if (filter === 'agents' || filter === 'tasks') {
+      list.appendChild(machineRow());
+      if (!isActive(sel)) { list.appendChild(statusView(sel)); return; }
+      list.appendChild(filter === 'agents' ? views.agentsView() : views.tasksView());
+      return;
+    }
+
+    // Approvals and tasks waiting on you (questions show in the feed below).
+    for (const item of inbox.filter((i) => i.kind !== 'question')) list.appendChild(approvalCard(item));
+
+    const feed = [...messages.values()].sort((a, b) => b.ts - a.ts)
+      .filter((m) => m.state !== 'dismissed')
+      .filter((m) => filter === 'all' || m.needs_answer);
+    // Needs me also lists unread info, in its own section, so it can't go unseen.
+    const fresh = filter === 'needs' ? [...messages.values()].filter((m) => !m.needs_answer && m.state !== 'dismissed' && (m.state === 'unread' || kept.has(keyOf(m)))).sort((a, b) => b.ts - a.ts) : [];
+    const freshUnread = fresh.filter((m) => m.state === 'unread');
+    if (!feed.length && !fresh.length && !inbox.some((i) => i.kind !== 'question')) {
+      const p = document.createElement('p'); p.className = 'empty';
+      p.textContent = filter === 'needs' ? 'Nothing waiting on you.' : 'No messages yet.';
+      list.appendChild(p);
+    }
+    for (const m of feed) {
+      const card = messageCard(m);
+      const k = keyOf(m);
+      if (drafts.has(k)) { const ta = $('textarea', card); if (ta) ta.value = drafts.get(k); }
+      list.appendChild(card);
+    }
+    if (fresh.length) {
+      const head = document.createElement('div'); head.className = 'pl-newhead';
+      head.innerHTML = '<span class="ws-name"></span><button type="button" class="chip">Mark all read</button>';
+      $('.ws-name', head).textContent = freshUnread.length ? `New info (${freshUnread.length})` : 'New info';
+      // With everything already read, the button clears the section instead.
+      const hb = $('button', head);
+      if (!freshUnread.length) hb.textContent = 'Clear';
+      hb.onclick = () => { stash(); markAllRead(freshUnread); };
+      list.appendChild(head);
+      for (const m of fresh) list.appendChild(messageCard(m));
+    }
+    if (filter === 'all' && nNew) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'chip pl-allread';
+      b.textContent = `Mark all ${nNew} read`;
+      b.onclick = () => markAllRead(all.filter((m) => m.state === 'unread'));
+      list.insertBefore(b, seg.nextSibling);
+    }
+  }
+
+  async function markAllRead(ms) {
+    navigator.vibrate?.(8);
+    for (const m of ms) messages.set(keyOf(m), { ...m, state: 'read', read: true });
+    render(true);
+    await Promise.all(ms.map((m) => api(`messages/${m.id}/read`, {}, 'POST', m.link).catch(() => {})));
+  }
+
+  return {
+    setStatus, setLinks, addMessage, update, setInbox,
+    load: () => load(),
+    shown() { render(); },
+    // Leaving the Peerlink tab stashes what was read there.
+    hidden() { if (stash()) render(); },
+  };
+}
