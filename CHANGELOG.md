@@ -7,6 +7,12 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.19.3 — 2026-11-30
+
+- Fix: a duplicate is only offered (and closed) when the roster row's own pid is known and differs
+  from it. Right after a peerlink restart a row can have no pid and list the agent itself as its
+  duplicate, and closing it would have ended the real agent.
+
 ## 0.19.2 — 2026-11-30
 
 - Fix: the Spaces list showed every agent twice (a "Center › Hub" row and a "headless" row) and

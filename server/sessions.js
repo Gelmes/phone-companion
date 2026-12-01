@@ -120,7 +120,13 @@ export class Sessions extends EventEmitter {
   whereOf(t) { return rosterAgent(t.address)?.place || t.where || t.labels?.where || this.viewers?.get(t.address)?.where || null; }
 
   // Other Claude processes open on this agent's conversation (peerlink roster): [{pid, why}].
-  duplicatesOf(address) { return rosterAgent(address)?.duplicates || []; }
+  // Only when the row's own pid is known and differs: right after a daemon restart a row can have
+  // pid null and list the agent's own process as a duplicate (peerlink 0.9.127; fixed in 202c453).
+  duplicatesOf(address) {
+    const a = rosterAgent(address);
+    if (!a?.pid) return [];
+    return (a.duplicates || []).filter((d) => d.pid && d.pid !== a.pid);
+  }
 
   // Claude session id for a terminal: hooks first, then `claude --resume <id>`, then the transcript file name.
   sessionIdOf(t) {
