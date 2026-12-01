@@ -332,3 +332,11 @@ a.ref { color: var(--working); text-decoration: underline dotted; text-underline
 .pl-add { margin: 6px 10px 2px; color: var(--muted); border-style: dashed; }
 .pl-add-err { color: var(--deny); font-size: 14px; margin: 8px 2px 0; }
 .pl-add-err[hidden] { display: none; }
+.pl-url-row { display: flex; gap: 8px; align-items: center; }
+.pl-url-row .ag-q { flex: 1; min-width: 0; }
+.pl-url-row .qr-btn { flex: none; }
+.qr-scan { width: 100%; max-width: 520px; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--text); }
+.qr-scan::backdrop { background: rgba(0,0,0,.7); }
+.qr-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.qr-scan video { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; background: #000; display: block; }
+.qr-msg { color: var(--muted); font-size: 14px; margin: 10px 2px 2px; }

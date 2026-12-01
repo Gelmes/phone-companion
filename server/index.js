@@ -57,6 +57,7 @@ const VENDOR = {
   '/vendor/addon-fit.mjs': 'node_modules/@xterm/addon-fit/lib/addon-fit.mjs',
   '/vendor/hljs/core.mjs': 'node_modules/@highlightjs/cdn-assets/es/core.min.js',
   '/vendor/hljs/github-dark.css': 'node_modules/@highlightjs/cdn-assets/styles/github-dark.min.css',
+  '/vendor/jsqr.js': 'node_modules/jsqr/dist/jsQR.js',   // QR scanning where BarcodeDetector is missing
 };
 // highlight.js grammars, loaded on demand by the diff view: /vendor/hljs/lang/<name>.mjs
 const HLJS_LANGS = new Set(['bash', 'c', 'cmake', 'cpp', 'csharp', 'css', 'diff', 'go', 'ini', 'java', 'javascript', 'json',

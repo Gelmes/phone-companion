@@ -9,6 +9,7 @@ import { md, linkPaths } from './md.js';
 import { linkRefs } from './refs.js';
 import { addCodeTools } from './cmds.js';
 import { createPlAgents } from './pl-agents.js';
+import { scanQR } from './qr.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -212,7 +213,12 @@ export function createPeerlink({ toast, onBadge, onMachines, go, openFile }) {
     } else if (st === 'unpaired') {
       box.innerHTML = local
         ? '<h2>Connect peerlink</h2><p>See every message your agents send you, and answer them from here. You approve this once in the peerlink web UI on the desk.</p><button type="button" class="pair-btn">Pair with peerlink</button>'
-        : '<h2>Pair with <span class="nm"></span></h2><p>Paste an invite link from that machine’s peerlink (Setup › <b>Invite an app</b>) and it pairs at once. Without one, <b>Pair</b> asks you to approve a code in its Inbox.</p><input class="ag-q pl-invite" placeholder="Invite link (optional)" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false"><p class="pl-add-err" role="alert" hidden></p><button type="button" class="pair-btn">Pair</button>';
+        : '<h2>Pair with <span class="nm"></span></h2><p>Paste an invite link from that machine’s peerlink (Setup › <b>Invite an app</b>) and it pairs at once. Without one, <b>Pair</b> asks you to approve a code in its Inbox.</p><div class="pl-url-row"><input class="ag-q pl-invite" placeholder="Invite link (optional)" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false"><button type="button" class="chip qr-btn">Scan QR</button></div><p class="pl-add-err" role="alert" hidden></p><button type="button" class="pair-btn">Pair</button>';
+      const qb = $('.qr-btn', box);
+      if (qb) qb.onclick = async () => {
+        const text = await scanQR({ title: 'Scan the invite QR code' });
+        if (text) { $('.pl-invite', box).value = text.trim(); $('.pair-btn', box).click(); }
+      };
       $('.pair-btn', box).onclick = async () => {
         const invite = $('.pl-invite', box)?.value.trim() || undefined;
         try {
@@ -243,13 +249,20 @@ export function createPeerlink({ toast, onBadge, onMachines, go, openFile }) {
     d.className = 'sheet ag-sheet';
     d.innerHTML = `<h2>Add a machine</h2>
       <p class="hint-l">Another PC running peerlink. Easiest: in its peerlink, Setup › <b>Invite an app</b>, and paste the link here. It pairs at once. Or type its address (Tailscale name or IP, or a tunnel like <code>127.0.0.1:7900</code>) and approve a code in its Inbox.</p>
-      <input class="ag-q url" placeholder="Invite link or address" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false">
+      <div class="pl-url-row"><input class="ag-q url" placeholder="Invite link or address" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false"><button type="button" class="chip qr-btn">Scan QR</button></div>
       <input class="ag-q nm" placeholder="Name (optional with an invite)" maxlength="40" autocomplete="off" style="margin-top:8px">
       <p class="pl-add-err" role="alert" hidden></p>
       <div class="sheet-actions"><button type="button" class="chip cancel">Cancel</button><button type="button" class="chip go">Add</button></div>`;
     d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
     d.addEventListener('close', () => d.remove());
     $('.cancel', d).onclick = () => d.close();
+    // Scanned invite: fill it in and add the machine straight away.
+    $('.qr-btn', d).onclick = async () => {
+      const text = await scanQR({ title: 'Scan the invite QR code' });
+      if (!text) return;
+      $('.url', d).value = text.trim();
+      if (/[?&]invite=/.test(text)) addBtn.click();
+    };
     const addBtn = $('.go', d);
     addBtn.onclick = async () => {
       addBtn.disabled = true;

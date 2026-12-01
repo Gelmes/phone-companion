@@ -7,6 +7,13 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.22.0 — 2026-12-01
+
+- **Scan QR** beside the address in **Add a machine** (and on a machine's tab when it needs pairing
+  again): point the camera at the invite QR code from that machine's peerlink (0.9.135+) and the
+  machine is added and paired. Uses the browser's BarcodeDetector where there is one, else jsQR
+  (Apache-2.0, `/vendor/jsqr.js`).
+
 ## 0.21.0 — 2026-12-01
 
 - **Pair another machine with an invite link** (needs peerlink 0.9.134+ on that machine). In its

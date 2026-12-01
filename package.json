@@ -1,6 +1,6 @@
 {
   "name": "phone-companion",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "private": true,
   "type": "module",
   "description": "Self-hosted phone PWA for Claude Code alerts, approvals, chat and terminals on this laptop.",
@@ -23,6 +23,7 @@
     "@lydell/node-pty": "^1.2.0-beta.18",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
+    "jsqr": "^1.4.0",
     "web-push": "^4.0.0",
     "ws": "^8.23.0"
   }
