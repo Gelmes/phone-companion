@@ -470,11 +470,19 @@ async function sessionRoute(address, action, req, res, url) {
 }
 
 // ---------- peerlink (as a paired app) ----------
+// An invite as pasted: the whole link (…/pair?invite=pli_…) or the bare code.
+function inviteOf(v) {
+  const s = String(v || '').trim();
+  if (!s) return undefined;
+  try { const i = new URL(s).searchParams.get('invite'); if (i) return i; } catch {}
+  return /^pli_[\w-]+$/.test(s) ? s : undefined;
+}
+
 async function plRoute(p, req, res, url, pl) {
   const relay = (r) => send(res, r.status, r.body);
   const get = req.method === 'GET', post = req.method === 'POST';
   if (p === 'status' && get) return send(res, 200, pl.info());
-  if (p === 'pair' && post) return send(res, 200, await pl.register());
+  if (p === 'pair' && post) { const b = await readBody(req).catch(() => ({})); return send(res, 200, await pl.register({ invite: inviteOf(b.invite) })); }
   if (p === 'inbox' && get) return relay(await pl.call('GET', 'inbox'));
   if (p === 'inbox' && post) {
     const { kind, id, action, text } = await readBody(req);
@@ -646,7 +654,7 @@ const server = http.createServer(async (req, res) => {
       let p = url.pathname.slice(8);
       if (p === 'links' && req.method === 'GET') return send(res, 200, { links: links.infos() });
       if (p === 'links' && req.method === 'POST') {
-        try { return send(res, 200, links.add(await readBody(req))); } catch (e) { return send(res, e.status || 500, { error: e.message }); }
+        try { return send(res, 200, await links.add(await readBody(req))); } catch (e) { return send(res, e.status || 500, { error: e.message }); }
       }
       const rm = p.match(/^links\/([\w-]{1,40})\/remove$/);
       if (rm && req.method === 'POST') {

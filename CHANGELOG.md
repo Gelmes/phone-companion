@@ -7,6 +7,15 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.21.0 — 2026-12-01
+
+- **Pair another machine with an invite link** (needs peerlink 0.9.134+ on that machine). In its
+  peerlink, Setup › Invite an app gives a one-use link (10 minutes). Paste it into **Add a
+  machine**: the machine is named after its host and paired at once, with no code to approve
+  there and no `client_remote_nets` to set. Typing an address and approving a code still works.
+- A machine's tab can pair again with a fresh invite link, e.g. after this PC's address changed
+  (peerlink then forgets the old pairing, and the tab asks for a new link).
+
 ## 0.20.2 — 2026-12-01
 
 - Fix: with the drawer open, session cards flashed on top of it for a moment whenever the list

@@ -19,8 +19,12 @@ export function makePeerLinks({ push, broadcast }) {
   const list = () => [...clients.values()].map((c) => c.link).filter((l) => l.id !== 'local');
   const infos = () => [...clients.values()].map((c) => c.info());
 
-  function add({ label, url }) {
-    const name = String(label || '').trim().slice(0, 40);
+  // url may be an invite link (http://<addr>:<port>/pair?invite=pli_…&host=NAME): it pairs at once,
+  // and the host names the machine unless a name is given.
+  async function add({ label, url }) {
+    let invite = null, host = '';
+    try { const iu = new URL(String(url || '').trim()); invite = iu.searchParams.get('invite'); host = iu.searchParams.get('host') || ''; } catch {}
+    const name = String(label || host || '').trim().slice(0, 40);
     let u;
     // "100.x.y.z:7899" or "lab-pc" work too: http:// is added, and peerlink's port when none is given.
     let raw = String(url || '').trim().replace(/\/+$/, '');
@@ -38,6 +42,7 @@ export function makePeerLinks({ push, broadcast }) {
     save(list());
     console.log(`[pl] added machine ${id} at ${base}`);
     broadcast('pl-links', infos());
+    if (invite) return clients.get(id).register({ invite });
     return clients.get(id).info();
   }
 

@@ -51,6 +51,8 @@ export function makePeerClient({ push, broadcast: send, link = { id: 'local', la
     const out = await r.json().catch(() => ({}));
     if (r.status === 401) { forget(); }
     else if (r.status === 403 && out.status) setStatus(out.status);
+    // Paired from another address (this PC's IP changed): needs a fresh invite.
+    else if (r.status === 403 && /another address/i.test(out.error || '')) forget();
     return { status: r.status, body: out };
   }
 
@@ -66,17 +68,19 @@ export function makePeerClient({ push, broadcast: send, link = { id: 'local', la
 
   const info = () => ({ link: link.id, label: link.label, url: link.id === 'local' ? undefined : BASE, status, code: status === 'pending' ? st.code : undefined });
 
-  async function register() {
-    if (st.token && status !== 'unpaired') return info();
+  // invite: a one-use code from that machine's "Invite an app" link (peerlink 0.9.134+). It pairs at
+  // once, with nothing to approve there; without one, you approve a code in its Inbox.
+  async function register({ invite } = {}) {
+    if (st.token && status !== 'unpaired' && !invite) return info();
     let r;
     try {
       r = await fetch(`${BASE}/api/client/register`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: APP_NAME }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: APP_NAME, ...(invite ? { invite } : {}) }),
         signal: AbortSignal.timeout(10_000),
       });
     } catch { setStatus('down'); return info(); }
     const b = await r.json().catch(() => ({}));
-    if (!r.ok || !b.token) return { status, error: b.error || `register failed (${r.status})` };
+    if (!r.ok || !b.token) return { ...info(), error: b.error || `register failed (${r.status})` };
     st = { token: b.token, id: b.id, code: b.code, lastId: st.lastId };
     save(st);
     setStatus(b.status || 'pending');

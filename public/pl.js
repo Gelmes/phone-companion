@@ -212,9 +212,14 @@ export function createPeerlink({ toast, onBadge, onMachines, go, openFile }) {
     } else if (st === 'unpaired') {
       box.innerHTML = local
         ? '<h2>Connect peerlink</h2><p>See every message your agents send you, and answer them from here. You approve this once in the peerlink web UI on the desk.</p><button type="button" class="pair-btn">Pair with peerlink</button>'
-        : '<h2>Pair with <span class="nm"></span></h2><p>You approve this once in that machine’s peerlink web UI (its Inbox shows a code to match).</p><button type="button" class="pair-btn">Pair</button>';
+        : '<h2>Pair with <span class="nm"></span></h2><p>Paste an invite link from that machine’s peerlink (Setup › <b>Invite an app</b>) and it pairs at once. Without one, <b>Pair</b> asks you to approve a code in its Inbox.</p><input class="ag-q pl-invite" placeholder="Invite link (optional)" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false"><p class="pl-add-err" role="alert" hidden></p><button type="button" class="pair-btn">Pair</button>';
       $('.pair-btn', box).onclick = async () => {
-        try { setStatus(await api('pair', {}, 'POST', id)); } catch (e) { toast(e.message); }
+        const invite = $('.pl-invite', box)?.value.trim() || undefined;
+        try {
+          const r = await api('pair', invite ? { invite } : {}, 'POST', id);
+          if (r.error) { const e = $('.pl-add-err', box); if (e) { e.textContent = r.error; e.hidden = false; } else toast(r.error); return; }
+          setStatus(r);
+        } catch (e) { toast(e.message); }
       };
     } else {
       box.innerHTML = `<p class="muted">Connecting to ${local ? 'peerlink' : '<span class="nm"></span>'}…</p>`;
@@ -237,9 +242,9 @@ export function createPeerlink({ toast, onBadge, onMachines, go, openFile }) {
     const d = document.createElement('dialog');
     d.className = 'sheet ag-sheet';
     d.innerHTML = `<h2>Add a machine</h2>
-      <p class="hint-l">Another PC running peerlink. This PC connects to it, so the address must work from here: an SSH tunnel (for example <code>http://127.0.0.1:7900</code>) or its Tailscale address on port 7899. You then pair once, approving it in that machine’s peerlink.</p>
-      <input class="ag-q nm" placeholder="Name (e.g. Lab PC)" maxlength="40" autocomplete="off">
-      <input class="ag-q url" placeholder="100.x.y.z:7899 or http://127.0.0.1:7900" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" style="margin-top:8px">
+      <p class="hint-l">Another PC running peerlink. Easiest: in its peerlink, Setup › <b>Invite an app</b>, and paste the link here. It pairs at once. Or type its address (Tailscale name or IP, or a tunnel like <code>127.0.0.1:7900</code>) and approve a code in its Inbox.</p>
+      <input class="ag-q url" placeholder="Invite link or address" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false">
+      <input class="ag-q nm" placeholder="Name (optional with an invite)" maxlength="40" autocomplete="off" style="margin-top:8px">
       <p class="pl-add-err" role="alert" hidden></p>
       <div class="sheet-actions"><button type="button" class="chip cancel">Cancel</button><button type="button" class="chip go">Add</button></div>`;
     d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
@@ -253,6 +258,7 @@ export function createPeerlink({ toast, onBadge, onMachines, go, openFile }) {
         links.set(info.link, info);
         onMachines?.();
         d.close();
+        if (info.error) toast(`Added, but pairing failed: ${info.error}`);
         go(`#/pl/${encodeURIComponent(info.link)}`);   // its tab, showing Pair
       } catch (e) {
         // In the dialog itself: a toast would sit under the modal's top layer, unseen.
@@ -263,7 +269,7 @@ export function createPeerlink({ toast, onBadge, onMachines, go, openFile }) {
     };
     document.body.append(d);
     d.showModal();
-    $('.nm', d).focus();
+    $('.url', d).focus();
   }
 
   function approvalCard(item) {
