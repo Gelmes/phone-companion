@@ -16,35 +16,51 @@ function key() {
   try { return fs.readFileSync(path.join(DIR, 'key'), 'utf8').trim(); } catch { return null; }
 }
 
+// peerlink 0.9.127+: one row per running agent with its hc terminal, herdr place, the panes that
+// only view it (`hc attach`) and any duplicate Claude processes. null = older daemon (404) or
+// none yet: the old matching (foreground argv, session id) is used then.
+let roster = null;
+
 async function refresh() {
   const k = key();
   if (!k) return;
+  const get = (p) => fetch(`${BASE}${p}`, { headers: { 'X-Peerlink-Key': k }, signal: AbortSignal.timeout(4000) });
   try {
-    const r = await fetch(`${BASE}/api/peers?local=1`, { headers: { 'X-Peerlink-Key': k }, signal: AbortSignal.timeout(4000) });
+    const r = await get('/api/peers?local=1');
     if (r.ok) peers = (await r.json()).peers || [];
   } catch { /* daemon down: keep the last good list */ }
+  try {
+    const r = await get('/api/roster');
+    if (r.ok) roster = (await r.json()).agents || [];
+    else if (r.status === 404) roster = null;
+  } catch { /* keep the last good roster */ }
 }
+
+export const hasRoster = () => Array.isArray(roster);
+export const rosterRows = () => roster || [];
+// The roster row for the agent running in this terminal.
+export const rosterAgent = (terminal) => (terminal && roster?.find((a) => a.terminal === terminal)) || null;
+// The roster row this terminal is only a view of (a pane running `hc attach` on it).
+export const rosterViewed = (terminal) => (terminal && roster?.find((a) => (a.viewers || []).some((v) => v.terminal === terminal))) || null;
 refresh();
 setInterval(refresh, POLL_MS).unref();
 
-const norm = (p) => String(p || '').toLowerCase().replace(/[\\/]+$/, '');
 
 // peerlink knows which hc terminal each agent is in ("hc attach t29"). Trust that first:
 // a terminal's hc folder is where its shell started, not where Claude runs.
 export function peerByTerminal(terminal) {
   if (!terminal) return null;
+  const r = rosterAgent(terminal);
+  if (r) return { ...(peers.find((p) => p.id === r.sid) || {}), id: r.sid, name: r.name, space: r.space, cwd: r.cwd };
+  if (hasRoster()) return null;   // the roster is the whole truth: a terminal not in it runs no agent
   return peers.find((p) => String(p.attach || '').trim() === `hc attach ${terminal}`) || null;
 }
 
-// -> { name, space, lead } or null
-export function peerFor({ sessionId, cwd, terminal }) {
+// -> { name, space, lead } or null. Never matched by folder: several agents share one.
+export function peerFor({ sessionId, terminal }) {
   let agent = peerByTerminal(terminal);
   // The peer id is the Claude session id.
-  if (!agent && sessionId) agent = peers.find((p) => p.id === sessionId) || null;
-  // No session id yet (no hook since we started): the agent in that folder seen most recently.
-  if (!agent && cwd) {
-    agent = peers.filter((p) => norm(p.cwd) === norm(cwd)).sort((a, b) => (a.last_seen_s ?? 1e9) - (b.last_seen_s ?? 1e9))[0] || null;
-  }
+  if (!agent && sessionId && !hasRoster()) agent = peers.find((p) => p.id === sessionId) || null;
   if (!agent) return null;
   return { name: agent.name, space: agent.space || 'default', lead: !!agent.leads };
 }

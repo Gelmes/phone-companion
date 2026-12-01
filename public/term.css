@@ -130,6 +130,7 @@
 .ws-term:active, .ws-term.current { background: var(--surface-2); }
 .ws-term .k { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; flex: none; }
 .ws-term .k.claude { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.ws-term .dup { font: 600 11px ui-monospace, monospace; color: #1a0d08; background: var(--deny, #f85149); border-radius: 6px; padding: 1px 6px; flex: none; margin-right: 4px; }
 .ws-term .n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ws-term .dot { width: 7px; height: 7px; }
 .ws-term[data-state="working"] .dot { background: var(--working); animation: pulse 1.4s infinite; }

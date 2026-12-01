@@ -7,6 +7,15 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.19.2 — 2026-11-30
+
+- Fix: the Spaces list showed every agent twice (a "Center › Hub" row and a "headless" row) and
+  named the Center rows by folder, so they were wrong. It now comes from peerlink's roster
+  (0.9.127+, `/api/roster`): one row per agent, badged with its herdr place, and panes that only
+  view an agent (`hc attach`) never get a row. Agents are never matched by folder any more.
+- A conversation open in two Claude processes shows a "2×" badge; tapping it closes the extra one.
+- Older peerlink (no roster): the previous matching still applies.
+
 ## 0.19.1 — 2026-11-30
 
 - Fix: swiping the terminal key bar sideways pressed the key under the finger. Keys now fire when

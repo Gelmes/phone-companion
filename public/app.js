@@ -351,6 +351,24 @@ function renderDrawer() {
         const k = b.querySelector('.k');
         k.textContent = groupBy === 'space' ? (t.place || 'headless') : (t.space ? `${t.kind} · ${t.space}` : t.kind);
         k.classList.toggle('claude', t.kind === 'claude');
+        // The same conversation open twice (peerlink's roster): a badge that closes the extra one.
+        if (t.dups?.length) {
+          const d = document.createElement('span');
+          d.className = 'dup';
+          d.textContent = `${t.dups.length + 1}×`;
+          d.title = t.dups.map((x) => x.why || `pid ${x.pid}`).join('; ');
+          d.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const x = t.dups[0];
+            if (!confirm(`${t.name || t.terminal} is open ${t.dups.length + 1} times${x.why ? ` (${x.why})` : ''}. Close the extra Claude process (pid ${x.pid})? The agent itself keeps running.`)) return;
+            try {
+              const r = await fetch(`/api/sessions/${t.terminal}/close-dup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid: x.pid }) });
+              const j = await r.json().catch(() => ({}));
+              toast(r.ok ? 'Closed the duplicate' : j.error || 'Couldn’t close it');
+            } catch (err) { toast(err.message); }
+          });
+          b.insertBefore(d, k);
+        }
         b.addEventListener('click', () => {
           closeDrawer();
           const hash = t.kind === 'claude' ? `#/s/${t.terminal}` : `#/t/${t.terminal}`;

@@ -8,7 +8,7 @@ import { hc } from './hc.js';
 import { collection } from './store.js';
 import { newestTranscript, projectDir } from './transcript.js';
 
-import { peerFor, peerByTerminal } from './peerlink.js';
+import { peerFor, peerByTerminal, hasRoster, rosterRows, rosterAgent, rosterViewed } from './peerlink.js';
 
 // `hc attach [opts] <target>` -> target, else null.
 function attachTarget(argv) {
@@ -83,7 +83,12 @@ export class Sessions extends EventEmitter {
     const live = all.filter((t) => t.state === 'live');
     // A herdr pane that runs `hc attach tX` is a window onto tX, not a session of its own.
     this.viewers = new Map(); // target address -> where it is shown
-    for (const t of live) {
+    // peerlink's roster names the viewers outright (herdr reports pwsh, not hc, as their foreground).
+    if (hasRoster()) for (const a of rosterRows()) {
+      const v = (a.viewers || [])[0];
+      if (v) this.viewers.set(a.terminal, { where: a.place || v.place, via: v.terminal });
+    }
+    else for (const t of live) {
       const target = attachTarget(this.fg.get(t.address));
       const where = t.where || t.labels?.where;
       if (target && where) {
@@ -105,13 +110,17 @@ export class Sessions extends EventEmitter {
     // A live peerlink agent in this terminal settles it: in some herdr tabs hc reports the
     // shell as the foreground while Claude runs under it (Razz, Meek, Wheeliam).
     if (peerByTerminal(t.address)) return true;
+    if (rosterViewed(t.address)) return false;
     const argv0 = (this.fg?.get(t.address) || [])[0];
     if (argv0) return /^claude(\.exe)?$/i.test(path.win32.basename(argv0));
     return t.agent === 'claude-code' || t.status?.app === 'claude-code';
   }
 
-  viewOf(t) { return attachTarget(this.fg?.get(t.address)) ? t : null; }
-  whereOf(t) { return t.where || t.labels?.where || this.viewers?.get(t.address)?.where || null; }
+  viewOf(t) { return rosterViewed(t.address) || attachTarget(this.fg?.get(t.address)) ? t : null; }
+  whereOf(t) { return rosterAgent(t.address)?.place || t.where || t.labels?.where || this.viewers?.get(t.address)?.where || null; }
+
+  // Other Claude processes open on this agent's conversation (peerlink roster): [{pid, why}].
+  duplicatesOf(address) { return rosterAgent(address)?.duplicates || []; }
 
   // Claude session id for a terminal: hooks first, then `claude --resume <id>`, then the transcript file name.
   sessionIdOf(t) {
@@ -138,7 +147,7 @@ export class Sessions extends EventEmitter {
 
   peerOf(t) {
     if (!this.isClaude(t)) return null;
-    return peerFor({ terminal: t.address, sessionId: this.sessionIdOf(t), cwd: t.cwd });
+    return peerFor({ terminal: t.address, sessionId: this.sessionIdOf(t) });
   }
 
   // Every live hc terminal, grouped as herdr shows them: workspace -> tab -> terminals.
@@ -163,6 +172,7 @@ export class Sessions extends EventEmitter {
         folder: path.basename(this.cwdOf(t) || ''),
         title: t.title || null,
         state: isClaude ? (status === 'working' ? 'working' : 'done') : null,
+        dups: this.duplicatesOf(t.address),
       });
     }
     return [...groups].map(([name, tabs]) => ({ name, tabs: [...tabs].map(([tab, terminals]) => ({ tab, terminals })) }));

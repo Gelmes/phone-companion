@@ -417,6 +417,21 @@ async function sessionRoute(address, action, req, res, url) {
     return send(res, 200, { ok: true });
   }
 
+  // Close a second Claude process open on this agent's conversation. Only a pid peerlink's roster
+  // lists as this agent's duplicate, and only if that process is still Claude Code.
+  if (action === 'close-dup' && req.method === 'POST') {
+    const { pid } = await readBody(req);
+    const dup = sessions.duplicatesOf(address).find((d) => d.pid === Number(pid));
+    if (!dup) return send(res, 404, { error: 'that duplicate is gone' });
+    let image = '';
+    try { image = execFileSync('tasklist', ['/FI', `PID eq ${dup.pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true }); } catch {}
+    if (!/^"(claude|node)\.exe"/i.test(image.trim())) return send(res, 409, { error: 'that process isn’t Claude Code any more' });
+    console.log(`[close-dup] ${address}: pid ${dup.pid} (${dup.why || 'duplicate'})`);
+    try { execFileSync('taskkill', ['/PID', String(dup.pid), '/T', '/F'], { windowsHide: true }); }
+    catch (e) { return send(res, 502, { error: 'couldn’t end it', detail: String(e.message) }); }
+    return send(res, 200, { ok: true });
+  }
+
   // An image from the phone: saved here (for thumbnails), then put beside the terminal with
   // `hc put`; the phone adds "[Image: <path>]" to its message so Claude reads the file.
   if (action === 'upload' && req.method === 'POST') {
