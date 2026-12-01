@@ -7,6 +7,12 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.20.2 — 2026-12-01
+
+- Fix: with the drawer open, session cards flashed on top of it for a moment whenever the list
+  updated. The card-reorder animation (a view transition, which draws above every layer) is now
+  skipped while the drawer is open.
+
 ## 0.20.1 — 2026-12-01
 
 - Fix: when **Add a machine** failed, nothing seemed to happen (the error toast sat under the

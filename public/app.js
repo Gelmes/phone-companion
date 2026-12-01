@@ -158,8 +158,10 @@ function render(next, { animate = true } = {}) {
     $('#empty').hidden = next.length > 0;
   };
   const inboxVisible = !$('#inbox').hidden;
-  // A list update moves cards only; never while a page slide is running (it would reuse it).
-  if (animate && inboxVisible && document.startViewTransition && document.visibilityState === 'visible' && !document.documentElement.dataset.nav) document.startViewTransition(apply);
+  // A list update moves cards only; never while a page slide is running (it would reuse it), and
+  // never under the open drawer: a view transition draws above every layer, drawer included.
+  const covered = $('#drawer')?.classList.contains('open');
+  if (animate && inboxVisible && !covered && document.startViewTransition && document.visibilityState === 'visible' && !document.documentElement.dataset.nav) document.startViewTransition(apply);
   else apply();
   if (chat.address) chat.update(next.find((s) => s.terminal === chat.address));
   try { localStorage.setItem(CACHE_KEY, JSON.stringify(next)); } catch {}
