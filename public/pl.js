@@ -29,7 +29,7 @@ const LOCAL = 'local';
 const keyOf = (m) => `${m.link || LOCAL}:${m.id}`;
 const pre = (link) => (link && link !== LOCAL ? `@${encodeURIComponent(link)}/` : '');
 
-export function createPeerlink({ toast, onBadge, go, openFile }) {
+export function createPeerlink({ toast, onBadge, onMachines, go, openFile }) {
   // Relative paths in an agent's message are relative to that agent's folder.
   const openFrom = (m) => (p, line) => openFile?.(/^([A-Za-z]:[\\/]|~|\/)/.test(p) || !m.from_cwd ? p : `${m.from_cwd}\\${p}`, null, line);
   const root = $('#pl');
@@ -43,7 +43,7 @@ export function createPeerlink({ toast, onBadge, go, openFile }) {
   const loaded = new Set();   // links whose messages are loaded
   const busy = new Set();     // message keys with an answer in flight
   const labelOf = (id) => links.get(id || LOCAL)?.label || id;
-  const many = () => links.size > 1;
+  const mine = (x) => (x.link || LOCAL) === sel;   // each machine has its own tab
 
   async function api(path, body, method = body ? 'POST' : 'GET', link = LOCAL) {
     const r = await fetch(`/api/pl/${pre(link)}${path}`, {
@@ -85,6 +85,7 @@ export function createPeerlink({ toast, onBadge, go, openFile }) {
     const id = s.link || LOCAL;
     const was = links.get(id)?.status;
     links.set(id, { ...links.get(id), ...s, link: id });
+    if (s.status !== was) onMachines?.();
     if (s.status === 'active' && (was !== 'active' || !loaded.has(id))) load(id);
     else {
       if (s.status !== 'active') dropLink(id, false);
@@ -98,6 +99,7 @@ export function createPeerlink({ toast, onBadge, go, openFile }) {
     for (const id of [...links.keys()]) if (!ids.has(id)) { links.delete(id); dropLink(id, true); }
     for (const i of infos) { const id = i.link || LOCAL; if (!links.has(id)) links.set(id, { ...i, link: id }); else links.set(id, { ...links.get(id), label: i.label, url: i.url }); }
     if (!links.has(sel)) pick(LOCAL, false);
+    onMachines?.();
     render();
   }
   function dropLink(id, all) {
@@ -181,12 +183,15 @@ export function createPeerlink({ toast, onBadge, go, openFile }) {
   }
 
   // ---------- rendering ----------
-  function badge() {
-    const waiting = [...messages.values()].filter((m) => m.needs_answer).length +
-      inbox.filter((i) => i.kind === 'approval').length;
-    const unread = [...messages.values()].filter((m) => m.state === 'unread').length;
-    onBadge?.({ waiting, unread });
+  // Per machine: { id: { waiting, unread } }, for its tab.
+  function counts() {
+    const c = {};
+    for (const id of links.keys()) c[id] = { waiting: 0, unread: 0 };
+    for (const m of messages.values()) { const x = c[m.link]; if (!x) continue; if (m.needs_answer) x.waiting++; if (m.state === 'unread') x.unread++; }
+    for (const i of inbox) if (i.kind === 'approval' && c[i.link]) c[i.link].waiting++;
+    return c;
   }
+  function badge() { onBadge?.(counts()); }
 
   function statusView(id) {
     const s = links.get(id) || { status: 'checking' };
@@ -228,30 +233,6 @@ export function createPeerlink({ toast, onBadge, go, openFile }) {
     return box;
   }
 
-  // The machine picker above Agents and Tasks (and where machines are added).
-  function machineRow() {
-    const row = document.createElement('div');
-    row.className = 'pl-machines';
-    for (const [id, s] of links) {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = `chip pl-machine st-${s.status}`; b.classList.toggle('on', id === sel);
-      b.textContent = s.label || id;
-      b.title = s.status;
-      b.onclick = () => {
-        if (id === sel) return;
-        pick(id);
-        if (isActive(id) && (filter === 'agents' || filter === 'tasks')) views.refresh(filter).then(() => render());
-        render(true);
-      };
-      row.appendChild(b);
-    }
-    const add = document.createElement('button');
-    add.type = 'button'; add.className = 'chip pl-machine add'; add.textContent = '+ Machine';
-    add.onclick = addMachine;
-    row.appendChild(add);
-    return row;
-  }
-
   function addMachine() {
     const d = document.createElement('dialog');
     d.className = 'sheet ag-sheet';
@@ -263,30 +244,20 @@ export function createPeerlink({ toast, onBadge, go, openFile }) {
     d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
     d.addEventListener('close', () => d.remove());
     $('.cancel', d).onclick = () => d.close();
-    const go = $('.go', d);
-    go.onclick = async () => {
-      go.disabled = true;
+    const addBtn = $('.go', d);
+    addBtn.onclick = async () => {
+      addBtn.disabled = true;
       try {
         const info = await api('links', { label: $('.nm', d).value, url: $('.url', d).value });
         links.set(info.link, info);
-        pick(info.link);
-        if (filter !== 'agents' && filter !== 'tasks') { filter = 'agents'; try { localStorage.setItem('pc.pl.filter', filter); } catch {} }
+        onMachines?.();
         d.close();
-        render(true);
-      } catch (e) { toast(e.message); go.disabled = false; }
+        go(`#/pl/${encodeURIComponent(info.link)}`);   // its tab, showing Pair
+      } catch (e) { toast(e.message); addBtn.disabled = false; }
     };
     document.body.append(d);
     d.showModal();
     $('.nm', d).focus();
-  }
-
-  // The machine a card came from, when there is more than one.
-  function machineTag(el, link) {
-    if (!many()) return;
-    const t = document.createElement('span');
-    t.className = 'space machine';
-    t.textContent = labelOf(link);
-    $('.from', el).after(t);
   }
 
   function approvalCard(item) {
@@ -295,7 +266,6 @@ export function createPeerlink({ toast, onBadge, go, openFile }) {
     el.innerHTML = `<div class="row"><strong class="from"></strong><span class="badge needs">${item.kind === 'approval' ? 'Approval' : item.kind === 'task' ? 'Task for you' : 'Feedback'}</span><span class="when"></span></div>
       <div class="title"></div><div class="body md"></div><div class="buttons"></div>`;
     $('.from', el).textContent = item.who || 'an agent';
-    machineTag(el, item.link);
     $('.when', el).textContent = ago(item.since);
     $('.title', el).textContent = item.title;
     $('.body', el).innerHTML = md(item.text || '');
@@ -322,7 +292,6 @@ export function createPeerlink({ toast, onBadge, go, openFile }) {
     el.innerHTML = `<div class="row"><strong class="from"></strong><span class="space"></span><span class="badge"></span><span class="when"></span></div>
       <div class="body md"></div>`;
     $('.from', el).textContent = m.from_name || m.from || 'agent';
-    machineTag(el, m.link);
     const sp = $('.space:not(.machine)', el); sp.textContent = m.from_space || ''; sp.hidden = !m.from_space;
     const bd = $('.badge', el); bd.textContent = label; bd.classList.add(needs ? 'needs' : m.kind === 'info' ? 'info' : 'done');
     $('.when', el).textContent = ago(m.ts);
@@ -400,18 +369,14 @@ export function createPeerlink({ toast, onBadge, go, openFile }) {
     const drafts = new Map([...list.querySelectorAll('.pl-card[data-id]')].map((c) => [c.dataset.id, $('textarea', c)?.value]).filter(([, v]) => v));
     io.disconnect();
     list.replaceChildren();
-    // Nothing connected yet: the pairing screen (for the picked machine, with the picker when
-    // there are several).
-    if (![...links.keys()].some(isActive)) {
-      if (many()) list.appendChild(machineRow());
-      list.appendChild(statusView(links.has(sel) ? sel : LOCAL));
-      return;
-    }
+    // This machine isn't connected: its pairing or status screen.
+    if (!isActive(sel)) { list.appendChild(statusView(links.has(sel) ? sel : LOCAL)); return; }
 
     const seg = document.createElement('div');
     seg.className = 'seg pl-seg';
-    const all = [...messages.values()];
-    const nNeeds = all.filter((m) => m.needs_answer).length + inbox.filter((i) => i.kind === 'approval' || i.kind === 'task').length;
+    const all = [...messages.values()].filter(mine);
+    const box = inbox.filter(mine);
+    const nNeeds = all.filter((m) => m.needs_answer).length + box.filter((i) => i.kind === 'approval' || i.kind === 'task').length;
     const nNew = all.filter((m) => m.state === 'unread').length;
     const counts = { needs: nNeeds ? String(nNeeds) : '', all: nNew ? `${nNew} new` : '' };
     for (const [id, text] of [['needs', 'Needs me'], ['all', 'All'], ['agents', 'Agents'], ['tasks', 'Tasks']]) {
@@ -428,22 +393,20 @@ export function createPeerlink({ toast, onBadge, go, openFile }) {
     }
     list.appendChild(seg);
     if (filter === 'agents' || filter === 'tasks') {
-      list.appendChild(machineRow());
-      if (!isActive(sel)) { list.appendChild(statusView(sel)); return; }
       list.appendChild(filter === 'agents' ? views.agentsView() : views.tasksView());
       return;
     }
 
     // Approvals and tasks waiting on you (questions show in the feed below).
-    for (const item of inbox.filter((i) => i.kind !== 'question')) list.appendChild(approvalCard(item));
+    for (const item of box.filter((i) => i.kind !== 'question')) list.appendChild(approvalCard(item));
 
-    const feed = [...messages.values()].sort((a, b) => b.ts - a.ts)
+    const feed = all.slice().sort((a, b) => b.ts - a.ts)
       .filter((m) => m.state !== 'dismissed')
       .filter((m) => filter === 'all' || m.needs_answer);
     // Needs me also lists unread info, in its own section, so it can't go unseen.
-    const fresh = filter === 'needs' ? [...messages.values()].filter((m) => !m.needs_answer && m.state !== 'dismissed' && (m.state === 'unread' || kept.has(keyOf(m)))).sort((a, b) => b.ts - a.ts) : [];
+    const fresh = filter === 'needs' ? all.filter((m) => !m.needs_answer && m.state !== 'dismissed' && (m.state === 'unread' || kept.has(keyOf(m)))).sort((a, b) => b.ts - a.ts) : [];
     const freshUnread = fresh.filter((m) => m.state === 'unread');
-    if (!feed.length && !fresh.length && !inbox.some((i) => i.kind !== 'question')) {
+    if (!feed.length && !fresh.length && !box.some((i) => i.kind !== 'question')) {
       const p = document.createElement('p'); p.className = 'empty';
       p.textContent = filter === 'needs' ? 'Nothing waiting on you.' : 'No messages yet.';
       list.appendChild(p);
@@ -480,8 +443,19 @@ export function createPeerlink({ toast, onBadge, go, openFile }) {
     await Promise.all(ms.map((m) => api(`messages/${m.id}/read`, {}, 'POST', m.link).catch(() => {})));
   }
 
+  // Show one machine (its tab was picked).
+  function show(id) {
+    if (!links.has(id)) id = LOCAL;
+    const changed = id !== sel;
+    pick(id);
+    if (changed && isActive(id) && (filter === 'agents' || filter === 'tasks')) views.refresh(filter).then(() => render());
+    render(true);
+  }
+
   return {
-    setStatus, setLinks, addMessage, update, setInbox,
+    setStatus, setLinks, addMessage, update, setInbox, show, addMachine,
+    machines: () => [...links.values()],
+    selected: () => sel,
     load: () => load(),
     shown() { render(); },
     // Leaving the Peerlink tab stashes what was read there.

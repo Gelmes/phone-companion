@@ -58,25 +58,40 @@ const pl = createPeerlink({
   toast,
   go: (hash) => go(hash),
   openFile: (p, b, l) => openFile(p, b, l),
-  onBadge({ waiting, unread }) {
-    const b = $('#pl-badge');
-    b.hidden = !waiting && !unread;
-    b.textContent = waiting || unread;
-    b.classList.toggle('info', !waiting);
-  },
+  onBadge(c) { plCounts = c; drawPlTabs(); },
+  onMachines() { drawPlTabs(); if (drawer.classList.contains('open')) renderDrawer(); },
 });
+// One tab per peerlink machine. Alone, this PC's tab is just "Peerlink".
+let plCounts = {};
+function drawPlTabs() {
+  const box = $('#pl-tabs');
+  const ms = pl.machines();
+  box.replaceChildren();
+  for (const m of ms) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'tab'; b.setAttribute('role', 'tab');
+    b.classList.toggle('on', tab === 'pl' && pl.selected() === m.link);
+    b.append(ms.length > 1 ? m.label || m.link : 'Peerlink');
+    const { waiting = 0, unread = 0 } = plCounts[m.link] || {};
+    if (waiting || unread) { const n = document.createElement('span'); n.className = `tab-badge${waiting ? '' : ' info'}`; n.textContent = waiting || unread; b.append(n); }
+    else if (ms.length > 1 && m.status !== 'active') { const n = document.createElement('span'); n.className = `tab-dot st-${m.status}`; b.append(n); }
+    b.addEventListener('click', () => { navigator.vibrate?.(6); showMachine(m.link); });
+    box.appendChild(b);
+  }
+}
+function showMachine(id) { pl.show(id); setTab('pl'); }
 let tab = (() => { try { return localStorage.getItem('pc.tab') || 'sessions'; } catch { return 'sessions'; } })();
 function setTab(t) {
   tab = t;
   try { localStorage.setItem('pc.tab', t); } catch {}
   $('#tab-sessions').classList.toggle('on', t === 'sessions');
-  $('#tab-pl').classList.toggle('on', t === 'pl');
   $('#sessions-pane').hidden = t !== 'sessions';
   $('#pl').hidden = t !== 'pl';
   if (t === 'pl') pl.shown(); else pl.hidden();
+  drawPlTabs();
+  $('#pl-tabs .tab.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
 }
 $('#tab-sessions').addEventListener('click', () => { navigator.vibrate?.(6); setTab('sessions'); });
-$('#tab-pl').addEventListener('click', () => { navigator.vibrate?.(6); setTab('pl'); });
 setTab(tab);
 
 // ---------- inbox rendering ----------
@@ -224,7 +239,9 @@ function getDiff() {
 
 function route() {
   if (location.hash === '#/devices') { history.replaceState(null, '', '#/'); openDevices(); }
-  if (location.hash === '#/pl') { history.replaceState(null, '', '#/'); setTab('pl'); }
+  // #/pl (this PC) or #/pl/<machine>: that machine's tab (notifications link here).
+  const plm = /^#\/pl(?:\/([^/]+))?$/.exec(location.hash);
+  if (plm) { history.replaceState(null, '', '#/'); showMachine(plm[1] ? decodeURIComponent(plm[1]) : 'local'); }
   const next = parseHash();
   if (next.view === current.view && next.addr === current.addr) return;
   const prev = current;
@@ -329,6 +346,29 @@ function renderDrawer() {
     b.addEventListener('click', () => { groupBy = id; try { localStorage.setItem('pc.drawer.group', id); } catch {} renderDrawer(); });
     seg.appendChild(b);
   }
+  // Peerlink machines: each opens its own tab; new ones are added here.
+  const ms = document.createElement('div');
+  ms.className = 'ws pl-drawer';
+  ms.innerHTML = '<div class="ws-name">Peerlink machines</div>';
+  const STATUS = { active: 'connected', pending: 'waiting for approval', unpaired: 'not paired', down: 'can’t reach', off: 'switched off', checking: 'checking…' };
+  for (const m of pl.machines()) {
+    const b = document.createElement('button');
+    b.className = 'ws-term';
+    b.classList.toggle('current', tab === 'pl' && pl.selected() === m.link);
+    b.innerHTML = '<span class="pl-dot"></span><span class="n"></span><span class="k"></span>';
+    b.querySelector('.pl-dot').classList.add(`st-${m.status}`);
+    b.querySelector('.n').textContent = m.label || m.link;
+    b.querySelector('.k').textContent = STATUS[m.status] || m.status || '';
+    b.addEventListener('click', () => { closeDrawer(); if (current.view !== 'inbox') go('#/'); showMachine(m.link); });
+    ms.appendChild(b);
+  }
+  const add = document.createElement('button');
+  add.type = 'button'; add.className = 'chip pl-add';
+  add.textContent = '＋ Add a machine';
+  add.addEventListener('click', () => { closeDrawer(); if (current.view !== 'inbox') go('#/'); pl.addMachine(); });
+  ms.appendChild(add);
+  nav.appendChild(ms);
+
   nav.appendChild(seg);
   const hint = document.createElement('p');
   hint.className = 'ws-hint'; hint.textContent = GROUP_HINT[groupBy];

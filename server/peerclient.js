@@ -149,7 +149,7 @@ export function makePeerClient({ push, broadcast: send, link = { id: 'local', la
       type: 'alert',
       title: `${link.id === 'local' ? '' : `[${link.label}] `}${m.from_name || 'An agent'} ${m.kind === 'task' ? 'gave you a task' : 'asks'}`,
       body, tag: `pl-${link.id}-${m.id}`,
-      data: { hash: '#/pl', plMessage: m.id, plLink: link.id, plOptions: opts },
+      data: { hash: link.id === 'local' ? '#/pl' : `#/pl/${encodeURIComponent(link.id)}`, plMessage: m.id, plLink: link.id, plOptions: opts },
       actions: opts.map((o, i) => ({ action: `opt${i}`, title: o.slice(0, 30) })),
     }).catch((e) => console.warn('[peerlink] push failed', e.message));
   }

@@ -7,6 +7,17 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.20.0 — 2026-12-01
+
+- **One tab per peerlink machine.** Next to Sessions, each machine has its own tab (just
+  "Peerlink" while there's only this PC), with its own Needs me / All / Agents / Tasks, its own
+  badge, and a status dot when it isn't connected. The merged feed and the machine picker inside
+  Agents are gone.
+- **Machines live in the drawer:** a "Peerlink machines" list with each one's status (tap to open
+  its tab) and **＋ Add a machine**, reachable even when nothing is paired yet. A new machine opens
+  on its own tab, ready to Pair.
+- A peerlink notification opens the tab of the machine it came from.
+
 ## 0.19.3 — 2026-11-30
 
 - Fix: a duplicate is only offered (and closed) when the roster row's own pid is known and differs

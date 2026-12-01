@@ -316,14 +316,17 @@ html[data-pane="1"] #open-desk { display: none; }
 a.ref { color: var(--working); text-decoration: underline dotted; text-underline-offset: 3px; }
 
 /* Peerlink machines: the picker above Agents and Tasks (one chip per peerlink daemon). */
-.pl-machines { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 4px; }
-.pl-machine { display: inline-flex; align-items: center; gap: 6px; }
-.pl-machine:not(.add)::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
-.pl-machine.st-active::before { background: var(--ok); }
-.pl-machine.st-pending::before, .pl-machine.st-checking::before { background: var(--working); }
-.pl-machine.st-down::before, .pl-machine.st-off::before { background: var(--deny); }
-.pl-machine.on { border-color: var(--accent); color: var(--text); }
-.pl-machine.add { color: var(--muted); border-style: dashed; }
 .space.machine { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
 .pl-rm { margin-top: 16px; }
 .pl-status code { word-break: break-all; }
+
+/* Peerlink: one header tab per machine; machines listed (and added) in the drawer */
+.tabs { overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.pl-tabs { display: contents; }
+.tabs .tab { flex: none; white-space: nowrap; }
+.tab-dot, .pl-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
+.st-active { --dot: var(--ok); } .st-pending, .st-checking { --dot: var(--working); } .st-down, .st-off { --dot: var(--deny); }
+.tab-dot[class*="st-"], .pl-dot[class*="st-"] { background: var(--dot, var(--muted)); }
+.pl-drawer .ws-term .pl-dot { margin: 0 2px; }
+.pl-add { margin: 6px 10px 2px; color: var(--muted); border-style: dashed; }
