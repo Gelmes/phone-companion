@@ -7,6 +7,13 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.20.1 — 2026-12-01
+
+- Fix: when **Add a machine** failed, nothing seemed to happen (the error toast sat under the
+  dialog). The error now shows inside the dialog.
+- The address can be typed without `http://` (`100.x.y.z:7899`, `lab-pc`); with no port, peerlink's
+  7899 is used.
+
 ## 0.20.0 — 2026-12-01
 
 - **One tab per peerlink machine.** Next to Sessions, each machine has its own tab (just

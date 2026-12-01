@@ -330,3 +330,5 @@ a.ref { color: var(--working); text-decoration: underline dotted; text-underline
 .tab-dot[class*="st-"], .pl-dot[class*="st-"] { background: var(--dot, var(--muted)); }
 .pl-drawer .ws-term .pl-dot { margin: 0 2px; }
 .pl-add { margin: 6px 10px 2px; color: var(--muted); border-style: dashed; }
+.pl-add-err { color: var(--deny); font-size: 14px; margin: 8px 2px 0; }
+.pl-add-err[hidden] { display: none; }

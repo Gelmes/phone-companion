@@ -239,7 +239,8 @@ export function createPeerlink({ toast, onBadge, onMachines, go, openFile }) {
     d.innerHTML = `<h2>Add a machine</h2>
       <p class="hint-l">Another PC running peerlink. This PC connects to it, so the address must work from here: an SSH tunnel (for example <code>http://127.0.0.1:7900</code>) or its Tailscale address on port 7899. You then pair once, approving it in that machine’s peerlink.</p>
       <input class="ag-q nm" placeholder="Name (e.g. Lab PC)" maxlength="40" autocomplete="off">
-      <input class="ag-q url" placeholder="http://100.x.y.z:7899" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" style="margin-top:8px">
+      <input class="ag-q url" placeholder="100.x.y.z:7899 or http://127.0.0.1:7900" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" style="margin-top:8px">
+      <p class="pl-add-err" role="alert" hidden></p>
       <div class="sheet-actions"><button type="button" class="chip cancel">Cancel</button><button type="button" class="chip go">Add</button></div>`;
     d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
     d.addEventListener('close', () => d.remove());
@@ -253,7 +254,12 @@ export function createPeerlink({ toast, onBadge, onMachines, go, openFile }) {
         onMachines?.();
         d.close();
         go(`#/pl/${encodeURIComponent(info.link)}`);   // its tab, showing Pair
-      } catch (e) { toast(e.message); addBtn.disabled = false; }
+      } catch (e) {
+        // In the dialog itself: a toast would sit under the modal's top layer, unseen.
+        const err = $('.pl-add-err', d);
+        err.textContent = e.message; err.hidden = false;
+        addBtn.disabled = false;
+      }
     };
     document.body.append(d);
     d.showModal();

@@ -22,7 +22,10 @@ export function makePeerLinks({ push, broadcast }) {
   function add({ label, url }) {
     const name = String(label || '').trim().slice(0, 40);
     let u;
-    try { u = new URL(String(url || '').trim()); } catch { throw Object.assign(new Error('that isn’t a URL (e.g. http://100.64.0.2:7899)'), { status: 400 }); }
+    // "100.x.y.z:7899" or "lab-pc" work too: http:// is added, and peerlink's port when none is given.
+    let raw = String(url || '').trim().replace(/\/+$/, '');
+    if (raw && !/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) raw = `http://${raw}${/:\d+$/.test(raw) ? '' : ':7899'}`;
+    try { u = new URL(raw); } catch { throw Object.assign(new Error('that isn’t a URL (e.g. http://100.64.0.2:7899)'), { status: 400 }); }
     if (!/^https?:$/.test(u.protocol)) throw Object.assign(new Error('the URL must start with http:// or https://'), { status: 400 });
     const base = `${u.protocol}//${u.host}`;
     if (!name) throw Object.assign(new Error('give the machine a name'), { status: 400 });
