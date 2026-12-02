@@ -7,6 +7,12 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.29.2 — 2026-12-01
+
+- **Switching machines is instant and never shows the wrong one's agents.** Agents and Tasks keep a list per
+  machine: a tab shows that machine's last list at once and refreshes it behind; the first visit says "Loading
+  Renfri's agents…" instead of leaving This PC's on screen. The list slides in on a switch.
+
 ## 0.29.1 — 2026-12-01
 
 - **Change a machine's address** from its ⋯ menu in the side panel, keeping the pairing (no new invite). For a

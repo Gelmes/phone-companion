@@ -528,8 +528,9 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onMessag
     if (!links.has(id)) id = LOCAL;
     const changed = id !== sel;
     pick(id);
-    if (changed && isActive(id) && (filter === 'agents' || filter === 'tasks')) views.refresh(filter).then(() => render());
+    if (changed && isActive(id) && (filter === 'agents' || filter === 'tasks')) views.refresh(filter).then(() => { if (sel === id) render(); });
     render(true);
+    if (changed) { list.classList.remove('pl-switch'); void list.offsetWidth; list.classList.add('pl-switch'); }
   }
 
   // A machine's menu (side panel ⋯): pair again with an invite (e.g. for more permissions), or remove it.

@@ -18,21 +18,24 @@ function since(sec) {
 }
 
 export function createPlAgents({ api, machine = () => 'local', machineLabel = () => 'that machine', local = () => true, toast, go, rerender, openFile }) {
-  let peers = null;           // null = not loaded yet
-  let tasks = null;
+  // Each machine keeps its own lists, so switching machines shows that machine's at once (refreshed
+  // behind it) and never the one you just left. null = not loaded yet.
+  const byMachine = new Map();
+  const my = (k = machine()) => { if (!byMachine.has(k)) byMachine.set(k, { peers: null, tasks: null }); return byMachine.get(k); };
   let showClosed = false;
   const open = new Set();     // expanded agent ids
   let composeFor = null;      // agent id with the message box open
 
   async function loadPeers() {
-    try { peers = (await api('peers')).peers || []; } catch (e) { toast(`peerlink: ${e.message}`); peers ??= []; }
+    const s = my();   // the machine asked, even if you switch away before it answers
+    try { s.peers = (await api('peers')).peers || []; } catch (e) { toast(`peerlink: ${e.message}`); s.peers ??= []; }
   }
   // File paths in task text and notes open in the file viewer. A relative path is taken from
   // the folder of the agent who wrote it (looked up by name among the running agents).
   // Who asked / who owns: a name, or (newer peerlink task lists) { id, name, cwd }.
   const nameOf = (x) => (x && typeof x === 'object' ? x.name || x.id : x) || '?';
   const cwdOf = (who) => (who && typeof who === 'object' && who.cwd)
-    || peers?.find((a) => a.name === nameOf(who) || a.id === (who?.id ?? who))?.cwd || null;
+    || my().peers?.find((a) => a.name === nameOf(who) || a.id === (who?.id ?? who))?.cwd || null;
   // Also links PR numbers and Jira keys (refs.js).
   const linkFiles = (box, who) => {
     const base = cwdOf(who);
@@ -42,11 +45,12 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
   };
   let jiraBase = '';   // config.json jiraBaseUrl; unset = ticket chips without links
   async function loadTasks() {
+    const s = my();
     try {
       const r = await api('tasks');
-      tasks = r.tasks || [];
+      s.tasks = r.tasks || [];
       if (r.jiraBase) jiraBase = r.jiraBase;
-    } catch (e) { toast(`peerlink: ${e.message}`); tasks ??= []; }
+    } catch (e) { toast(`peerlink: ${e.message}`); s.tasks ??= []; }
   }
 
   // ---------- agents ----------
@@ -130,7 +134,7 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
   }
   // Runs one edit; a peerlink without these calls yet answers 404.
   async function edit(path, body, done) {
-    try { await api(path, body); toast(done); peers = null; await loadPeers(); rerender(true); return true; }
+    try { await api(path, body); toast(done); my().peers = null; await loadPeers(); rerender(true); return true; }
     catch (e) { toast(/not found|HTTP 404/i.test(e.message) ? 'peerlink doesn’t take this from the app yet (it needs an update)' : e.message); return false; }
   }
   const enc = encodeURIComponent;
@@ -191,7 +195,7 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
     // Every space peerlink knows (with leads); without that call, the spaces of running agents.
     let names = [];
     try { const r = await api('spaces'); names = (r.spaces || []).map((x) => (typeof x === 'string' ? { name: x } : x)); }
-    catch { names = [...new Set((peers || []).map((p) => p.space).filter((x) => x && x !== 'default'))].map((name) => ({ name })); }
+    catch { names = [...new Set((my().peers || []).map((p) => p.space).filter((x) => x && x !== 'default'))].map((name) => ({ name })); }
     const here = a.space && a.space !== 'default' ? a.space : 'unassigned';
     const pick = (val, title, sub) => {
       const b = el('button', `ag-folder${val === here ? ' on' : ''}`); b.type = 'button';
@@ -270,7 +274,7 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
       onStarted: (terminal, kind) => {
         if (kind !== 'claude') return;
         if (into) { moving.set(terminal, into); rerender(true); watchJoin(terminal); }
-        else setTimeout(() => { peers = null; rerender(true); }, 5000);
+        else setTimeout(() => { my().peers = null; rerender(true); }, 5000);
       },
     });
   }
@@ -279,7 +283,7 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
     while (moving.has(terminal) && Date.now() < until) {
       await new Promise((r) => setTimeout(r, 3000));
       await loadPeers();
-      const a = peers?.find((x) => x.terminal === terminal);
+      const a = my().peers?.find((x) => x.terminal === terminal);
       if (!a) continue;
       const to = moving.get(terminal);
       moving.delete(terminal);
@@ -336,7 +340,7 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
         const r = await api('agents/start', { dir, name: nm.value, space: into, first_prompt: ta.value });
         toast(`Started in ${r.dir || dir}${r.space ? ` (${r.space})` : ''}`);
         d.close();
-        setTimeout(() => { peers = null; rerender(true); }, 6000);
+        setTimeout(() => { my().peers = null; rerender(true); }, 6000);
       } catch (e) {
         wait.remove();
         err.textContent = e.body?.step_up ? `Not allowed on ${where}: nobody clicked Allow in time, or it was refused. Nothing started.`
@@ -387,11 +391,11 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
       if (moving.size) top.append(el('span', 'pl-path', `Starting ${moving.size}, joining its space…`));
       box.append(top);
     }
-    if (!peers) { box.append(el('p', 'empty', 'Loading agents…')); loadPeers().then(() => rerender()); return box; }
-    if (!peers.length) { box.append(el('p', 'empty', 'No agents running.')); return box; }
+    if (!my().peers) { box.append(el('p', 'empty', `Loading ${machineLabel()}’s agents…`)); loadPeers().then(() => rerender()); return box; }
+    if (!my().peers.length) { box.append(el('p', 'empty', 'No agents running.')); return box; }
     // Group by space; the lead first, then busy agents, then by name. A folded space shows only its header.
     const spaces = new Map();
-    for (const a of peers) { const k = a.space || 'default'; if (!spaces.has(k)) spaces.set(k, []); spaces.get(k).push(a); }
+    for (const a of my().peers) { const k = a.space || 'default'; if (!spaces.has(k)) spaces.set(k, []); spaces.get(k).push(a); }
     const f = folded();
     for (const [space, list] of [...spaces].sort((x, y) => y[1].length - x[1].length)) {
       box.append(spaceHead(space, list, f.has(space)));
@@ -420,9 +424,9 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
 
   function tasksView() {
     const box = el('div', 'pl-view');
-    if (!tasks) { box.append(el('p', 'empty', 'Loading tasks…')); loadTasks().then(() => rerender()); return box; }
-    const openT = tasks.filter((t) => !CLOSED.has(t.status)).sort((a, b) => (b.updated || b.created) - (a.updated || a.created));
-    const closed = tasks.filter((t) => CLOSED.has(t.status)).sort((a, b) => (b.updated || b.created) - (a.updated || a.created));
+    if (!my().tasks) { box.append(el('p', 'empty', `Loading ${machineLabel()}’s tasks…`)); loadTasks().then(() => rerender()); return box; }
+    const openT = my().tasks.filter((t) => !CLOSED.has(t.status)).sort((a, b) => (b.updated || b.created) - (a.updated || a.created));
+    const closed = my().tasks.filter((t) => CLOSED.has(t.status)).sort((a, b) => (b.updated || b.created) - (a.updated || a.created));
     box.append(el('div', 'ws-name pl-space', `Open (${openT.length})`));
     if (!openT.length) box.append(el('p', 'pl-path', 'No open tasks.'));
     for (const t of openT) box.append(taskRow(t));
@@ -467,7 +471,7 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
     links('Part of', rec.above ? [].concat(rec.above) : []);
     links('Subtasks', rec.below);
     const text = el('div', 'body md pl-ts-text'); text.innerHTML = md(t.text || '');
-    if (!peers) loadPeers();
+    if (!my().peers) loadPeers();
     linkFiles(text, t.requester);
     body.append(text);
     if (t.log?.length) {
@@ -527,7 +531,7 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
   }
 
   function focus(id) {
-    const a = peers?.find((x) => x.id === id);
+    const a = my().peers?.find((x) => x.id === id);
     if (!a) return;
     open.add(id); composeFor = id;
     const f = folded(), sp = a.space || 'default';

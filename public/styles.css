@@ -565,3 +565,8 @@ a.ref { color: var(--working); text-decoration: underline dotted; text-underline
 .qr-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; font-weight: 650; }
 .qr-scan video { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 16px; background: #000; display: block; }
 .qr-msg { color: var(--muted); font-size: 14px; margin: 12px 2px 2px; }
+
+/* Switching machines: the new machine's list slides in. */
+#pl-list.pl-switch { animation: pl-switch .18s ease-out; }
+@keyframes pl-switch { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #pl-list.pl-switch { animation: none; } }
