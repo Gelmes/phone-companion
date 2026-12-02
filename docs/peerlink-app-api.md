@@ -141,3 +141,22 @@ Merging machines; the UI; per-phone settings (folded spaces, sound, tabs). Nothi
 4. Terminal backends: is the spawn backend choice (herdr / tmux / Terminal) reusable for read/keys/attach?
 5. The VAPID key sharing: acceptable, or would you rather each daemon push through one designated daemon?
 6. Order and size: which of steps 2–4 are small for you, which are big?
+
+## Answers from peerlink (2026-12-01)
+
+- **Home:** everything stays on `/api/client/*` (an app on another machine reaches only that). Step 1's table is all
+  there today with a client token.
+- **Scope:** a new `drive` scope between manage and owner. It covers prompt answers that send keys, type, keys, upload
+  and the terminal. The terminal WebSocket is also behind a setting, off by default.
+- **Identity:** rows are keyed on the peerlink agent id (`aNN`), which survives /clear, resume and auto-park. Each row
+  carries `sid` (the current Claude session id) for transcript and prompt calls. URLs take either.
+- **Hooks:** the plugin already gets session start/end, prompt submit, turn start/complete/step and tool calls. Missing:
+  permission requests and Notification. These get added through the hooks module, or a small async hooks.json command.
+- **Terminal backends:** a layer keyed on the session's terminal: hc (read/keys/send/attach), tmux
+  (capture-pane/send-keys/attach), else none. Windows has no tmux, so on Windows it's hc or nothing.
+- **Push:** a shared VAPID key is fine (app-made, handed over owner-confirmed, `~/.peerlink/push.json` at 0600). But the
+  daemon is stdlib-only, and Web Push needs P-256, ES256 and AES-GCM. Plan: push where the `cryptography` package is
+  importable, else forward to a daemon that can. Fallback: push through the install server.
+- **Events:** all new events (`session`, `transcript`) go on the one `/api/client/stream`.
+- **Sizes:** 2a medium, 2b medium, 2c big (small with `cryptography`), 3a medium, 3b small after 2b, 4 big.
+- **Order:** 2a → 2b → 3b → 3a → 2c → 4. 2b's read-screen/send-keys is the shared primitive that 3b and 4 build on.
