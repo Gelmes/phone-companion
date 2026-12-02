@@ -74,6 +74,18 @@ export function createDirect({ onStatus, onEvent, onList }) {
     return b;
   }
 
+  // Bytes in or out (an image upload, an uploaded image): the raw Response, errors thrown as call() does.
+  async function raw(id, method, path, { body, type, timeout = 60_000 } = {}) {
+    const m = machines.get(id);
+    if (!m?.token) throw Object.assign(new Error('not paired'), { status: 409 });
+    let r;
+    try {
+      r = await fetch(`${m.url}/api/client/${path}`, { method, headers: { Authorization: `Bearer ${m.token}`, ...(type ? { 'Content-Type': type } : {}) }, body, signal: AbortSignal.timeout(timeout) });
+    } catch { throw Object.assign(new Error(`${m.label} isn’t reachable`), { status: 502 }); }
+    if (!r.ok) { const b = await r.json().catch(() => ({})); throw Object.assign(new Error(b.error || `HTTP ${r.status}`), { body: b, status: r.status }); }
+    return r;
+  }
+
   // ---------- the stream: one per machine, fetch-read (EventSource can't send the token) ----------
   function closeStream(id) { streams.get(id)?.abort(); streams.delete(id); }
   async function openStream(id) {
@@ -203,7 +215,7 @@ export function createDirect({ onStatus, onEvent, onList }) {
   return {
     list: () => [...machines.values()].map(info),
     has: (id) => machines.has(id),
-    call, pair, remove, setUrl, setLabel,
+    call, raw, pair, remove, setUrl, setLabel,
     start() { for (const id of machines.keys()) check(id); },
   };
 }

@@ -67,7 +67,8 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
 
   // "[Image: <path>]" lines (added when sending attachments) show as thumbnails.
   const IMG_LINE = /^\[Image: (.+)\]$/;
-  const UPLOAD = /(?:^|[\\/])(pc-\d{10,14}-[0-9a-f]{6}\.(?:jpg|png|webp|gif))$/;
+  const UPLOAD = /(?:^|[\\/])(pc-\d{10,14}-[0-9a-f]{6,8}\.(?:jpg|png|webp|gif))$/;
+  const remoteImgs = new Map();   // name -> blob URL (another machine's images need its token, so no plain src)
   function userContent(el, text) {
     const lines = String(text).split('\n');
     const imgs = [];
@@ -77,12 +78,16 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
       const box = document.createElement('div');
       box.className = 'imgs';
       for (const p of imgs) {
-        const name = remote ? null : UPLOAD.exec(p)?.[1];
+        const name = UPLOAD.exec(p)?.[1];
         if (name) {
           const img = document.createElement('img');
-          img.src = `/api/uploads/${name}`; img.alt = 'image'; img.loading = 'lazy';
+          img.alt = 'image'; img.loading = 'lazy';
           img.onclick = () => window.open(img.src, '_blank');
           img.onerror = () => { const s = document.createElement('span'); s.className = 'missing'; s.textContent = '🖼 image'; img.replaceWith(s); };
+          if (!remote) img.src = `/api/uploads/${name}`;
+          else if (remoteImgs.has(name)) img.src = remoteImgs.get(name);
+          else if (remote.image) remote.image(name).then((u) => { remoteImgs.set(name, u); img.src = u; }, () => img.onerror());
+          else img.onerror();
           box.appendChild(img);
         } else {
           const s = document.createElement('span'); s.className = 'missing'; s.textContent = `🖼 ${p.split(/[\\/]/).pop()}`;
@@ -427,19 +432,29 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
     tray.appendChild(a.el); tray.hidden = false;
     attachments.push(a);
     const target = address;
+    const via = remote;   // another machine's session: the image is saved there
     a.done = (async () => {
       try {
         const blob = await shrink(file);
         // A network error ("Failed to fetch") on a weak signal gets two more tries.
         let r;
         for (let i = 0; ; i++) {
-          try { r = await fetch(`/api/sessions/${target}/upload`, { method: 'POST', headers: { 'Content-Type': blob.type || file.type }, body: blob }); break; }
-          catch (e) { if (i >= 2) throw e; await new Promise((ok) => setTimeout(ok, 1500 * (i + 1))); }
+          try {
+            if (via) { r = await via.upload(blob.type ? blob : new Blob([blob], { type: file.type })); break; }
+            r = await fetch(`/api/sessions/${target}/upload`, { method: 'POST', headers: { 'Content-Type': blob.type || file.type }, body: blob }); break;
+          } catch (e) { if (i >= 2 || (via && e.status !== 502)) throw e; await new Promise((ok) => setTimeout(ok, 1500 * (i + 1))); }
         }
-        const b = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(b.error || `HTTP ${r.status}`);
-        a.path = b.path; a.state = 'ok';
-      } catch (err) { a.state = 'error'; toast(`Image upload failed: ${err.message}`); }
+        if (via) { a.path = r.path; remoteImgs.set(r.name, URL.createObjectURL(blob)); }   // a.url goes when the tray clears
+        else {
+          const b = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(b.error || `HTTP ${r.status}`);
+          a.path = b.path;
+        }
+        a.state = 'ok';
+      } catch (err) {
+        a.state = 'error';
+        toast(via && err.status === 404 ? `${via.label}’s peerlink can’t take images yet (needs 0.9.150)` : `Image upload failed: ${err.message}`);
+      }
       a.el.classList.remove('uploading');
       a.el.classList.toggle('error', a.state === 'error');
     })();
@@ -575,7 +590,7 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
   });
 
   // Header buttons that only work on this PC (Changes, terminal, herdr menu, attachments).
-  const localOnly = ['#to-diff', '#chat-more', '#attach', '#approval-diff'];
+  const localOnly = ['#to-diff', '#chat-more', '#approval-diff'];
   const showLocal = (on) => { for (const sel of localOnly) { const b = $(sel); if (b) b.hidden = !on; } };
 
   // ---------- open / close ----------

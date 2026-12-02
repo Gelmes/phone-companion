@@ -348,6 +348,9 @@ function remoteChat(link, id) {
       }
     },
     keys: (keys) => pl.call(link, `${path}/keys`, { keys }, 'POST'),
+    // Images (peerlink 0.9.150): saved on that machine, "[Image: <path>]" in the message; shown again by name.
+    upload: async (blob) => (await pl.raw(link, 'POST', `${path}/upload`, { body: blob, type: blob.type })).json(),
+    image: async (name) => URL.createObjectURL(await (await pl.raw(link, 'GET', `uploads/${encodeURIComponent(name)}`)).blob()),
     prompt: (body) => {
       const row = remote.get(link)?.sessions?.get(id);
       if (!row?.prompt) return Promise.reject(new Error('Nothing to answer now'));

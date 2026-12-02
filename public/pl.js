@@ -677,6 +677,15 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
     setStatus, setLinks, addMessage, update, setInbox, show, addMachine, openAgent, machineMenu,
     // A call on one machine (server-linked or direct), for the Sessions tab.
     call: (link, path, body, method) => api(path, body, method, link),
+    // Bytes: POST an image, or GET one back. Direct, or through this PC's server. Returns the Response.
+    async raw(link, method, path, { body, type } = {}) {
+      if (direct.has(link)) return direct.raw(link, method, path, { body, type });
+      let r;
+      try { r = await fetch(`/api/pl/${pre(link)}${path}`, { method, headers: type ? { 'Content-Type': type } : {}, body }); }
+      catch { throw Object.assign(new Error('this PC’s server isn’t reachable'), { status: 502 }); }
+      if (!r.ok) { const b = await r.json().catch(() => ({})); throw Object.assign(new Error(b.error || `HTTP ${r.status}`), { body: b, status: r.status }); }
+      return r;
+    },
     isDirect: (link) => direct.has(link),
     // One per machine (tabs, Sessions); all: every pairing, for the side panel.
     machines: ({ all = false } = {}) => (all ? [...links.values()] : shown()),

@@ -208,6 +208,14 @@ export function makePeerClient({ push, broadcast: send, link = { id: 'local', la
   return {
     link, info, register, answer, call,
     // A WebSocket on that daemon (live terminals): its URL and this pairing's token, for the server's relay.
+    // Bytes, not JSON (an image upload, an uploaded image): { status, type, buf }.
+    raw: async (method, p, { body, type, timeout = 60_000 } = {}) => {
+      if (!st.token) return { status: 409, type: 'application/json', buf: Buffer.from('{"error":"not paired"}') };
+      try {
+        const r = await fetch(`${BASE}/api/client/${p}`, { method, headers: { ...auth(), ...(type ? { 'Content-Type': type } : {}) }, body, signal: AbortSignal.timeout(timeout) });
+        return { status: r.status, type: r.headers.get('content-type') || 'application/octet-stream', buf: Buffer.from(await r.arrayBuffer()) };
+      } catch { return { status: 502, type: 'application/json', buf: Buffer.from('{"error":"peerlink daemon not reachable"}') }; }
+    },
     wsTarget: (p) => (st.token ? { url: `${BASE.replace(/^http/, 'ws')}/api/client/${p}`, headers: auth() } : null),
     inbox: () => inbox,
     unpair: async () => { closeStream(); forget(); return info(); },

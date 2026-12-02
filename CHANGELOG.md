@@ -7,6 +7,12 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.38.0 — 2026-12-02
+
+- **Images in other machines' chats** (peerlink 0.9.150): the attach button now shows there too. The image is
+  shrunk on the phone, saved on that machine, and sent as an "[Image: <path>]" line, as in This PC's chats;
+  thumbnails load back from that machine. An older peerlink says it needs 0.9.150.
+
 ## 0.37.1 — 2026-12-02
 
 - **Chats with agents in a plain terminal**: on a machine whose agent runs outside herdr or tmux (so peerlink

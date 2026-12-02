@@ -123,7 +123,7 @@ Spec: `docs/peerlink-app-api.md`. peerlink side built by its maintainer (0.9.144
 - [x] Alerts straight from each machine (its own Web Push, phone's VAPID key) (0.33; peerlink 0.9.147)
 - [x] Live terminals on other machines, watch or drive (0.34; peerlink 0.9.148, setting off by default)
 - [x] Alerts set up at pairing with no second OK (invite grant), Allow also in the web UI, topmost ask (0.37; peerlink 0.9.149)
-- [ ] **Step 3, uploads: images in other machines' chats.** In the plan from the start (`POST sessions/<id>/upload`),
+- [x] **Step 3, uploads: images in other machines' chats** (0.38; peerlink 0.9.150). In the plan from the start (`POST sessions/<id>/upload`),
   but left out of the step 3 task sent to peerlink, so 0.9.146 shipped without it. Asked 2026-12-02 (t124)
 - [ ] **Step 5** (plan, not started): files (`GET files?path=`), diffs (`sessions/<id>/diff`), usage, slash-command
   list, stop / focus an agent — so Changes, Files, Usage, the `/` picker and End work on other machines too

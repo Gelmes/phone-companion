@@ -556,6 +556,22 @@ async function plRoute(p, req, res, url, pl) {
     console.log(`[pl] type into ${m[1]} (${text.length} chars)`);
     return relay(await pl.call('POST', `sessions/${m[1]}/type`, { text }, { timeout: 30_000 }));
   }
+  // An image for a session's chat (peerlink 0.9.150): saved on that machine, its path comes back.
+  m = p.match(/^sessions\/([\w-]{1,80})\/upload$/);
+  if (m && post) {
+    const type = String(req.headers['content-type'] || '').split(';')[0].trim();
+    if (!IMAGE_EXT[type]) return send(res, 415, { error: 'images only (jpeg, png, webp, gif)' });
+    let buf;
+    try { buf = await readRaw(req, 15 << 20); } catch { return send(res, 413, { error: 'image too large (15 MB max)' }); }
+    const r = await pl.raw('POST', `sessions/${m[1]}/upload`, { body: buf, type });
+    res.writeHead(r.status, { 'Content-Type': r.type }); return res.end(r.buf);
+  }
+  m = p.match(/^uploads\/(pc-\d{10,14}-[0-9a-f]{6,8}\.(?:jpg|png|webp|gif))$/);
+  if (m && get) {
+    const r = await pl.raw('GET', `uploads/${m[1]}`);
+    res.writeHead(r.status, { 'Content-Type': r.type, 'X-Content-Type-Options': 'nosniff', ...(r.status === 200 ? { 'Cache-Control': 'private, max-age=86400' } : {}) });
+    return res.end(r.buf);
+  }
   m = p.match(/^sessions\/([\w-]{1,80})\/keys$/);
   if (m && post) {
     const keys = (await readBody(req)).keys;
