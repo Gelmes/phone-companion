@@ -7,6 +7,11 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.48.0
+
+- Sessions tab: machines and spaces look different at a glance. A machine is a solid banner with a computer icon and its name in larger type; a space is indented under it, its name in the purple of the cards' space tags, with a purple line down its left.
+- Cards from other machines no longer show a "default" space tag where the header says No space.
+
 ## 0.47.1
 
 - Agent cards open smoothly: tapping one slides its details (role, folder, Chat and Edit) down into place, and tapping again slides them back up, like the space headers. No animation with reduced motion on.

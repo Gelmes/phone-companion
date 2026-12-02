@@ -414,10 +414,18 @@ a.chip { text-decoration: none; }
 .remote-list { margin-top: 10px; }
 .list > .pl-space-head, .list > .pl-path { grid-column: 1 / -1; }
 /* A machine's header sits above its spaces: larger, with a rule under it. */
-.pl-space-head.machine { margin-top: 4px; border-bottom: 1px solid var(--line); }
-.pl-space-head.machine .pl-space { font-size: 13px; color: var(--text); padding: 10px 4px; }
+/* A machine: a solid banner (icon, bigger name, no caps), so it never reads like one of its spaces. */
+.pl-space-head.machine { margin-top: 14px; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 14px; padding: 2px 6px; }
+.list > .pl-space-head.machine:first-child { margin-top: 2px; }
+.pl-space-head.machine .pl-space { font-size: 16px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--text); padding: 10px 4px; }
 .pl-space-head.machine .chev { width: 26px; height: 26px; border-radius: 8px; }
 .pl-space-head.machine .chev svg { width: 18px; height: 18px; }
+.pl-space-head.machine .mach-ic { flex: none; display: inline-grid; place-items: center; color: var(--accent); }
+.pl-space-head.machine .cnt { font-size: 12.5px; }
+/* A space: indented under its machine, its name in the space tag's colour with a rail, as the cards' space pill. */
+.list > .pl-space-head:not(.machine) { margin-left: 10px; padding-left: 8px; border-left: 2px solid color-mix(in srgb, var(--working-2) 55%, transparent); }
+.list > .pl-space-head:not(.machine) .pl-space { color: var(--working-2); font-size: 12.5px; letter-spacing: .02em; text-transform: none; }
+.list > .pl-space-head:not(.machine) .chev { color: var(--working-2); background: color-mix(in srgb, var(--working-2) 12%, transparent); }
 .fold-needs { flex: none; font-size: 11px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 999px; padding: 2px 8px; }
 .remote-agent { cursor: pointer; }
 .pl-space-head { display: flex; align-items: center; gap: 8px; margin-top: 6px; }

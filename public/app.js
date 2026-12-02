@@ -419,8 +419,10 @@ function remoteSessionCard(link, x) {
   el.classList.toggle('answered', !!(x.prompt && optimistic.has(x.prompt.id)));
   el.querySelector('.folder').textContent = x.name || (x.cwd || '').split(/[\\/]/).pop() || x.id;
   const sp = el.querySelector('.space');
-  sp.textContent = x.space || '';
-  sp.hidden = !x.space;
+  // peerlink's "default" is no space (its header says so too).
+  const named = spaceName(x) !== 'No space';
+  sp.textContent = named ? x.space : '';
+  sp.hidden = !named;
   el.querySelector('.branch').textContent = x.branch ? `⎇ ${x.branch}` : '';
   statePill(el.querySelector('.state'), REMOTE_STATE(x));
   el.querySelector('.when').textContent = x.last_activity ? ago(x.last_activity * 1000) : '';
