@@ -520,6 +520,8 @@ async function plRoute(p, req, res, url, pl) {
   }
   // Starting an agent on a peerlink machine (0.9.136+): its folders, then start, with only the known fields.
   if (p === 'agents/folders' && get) return relay(await pl.call('GET', 'agents/folders'));
+  // Whether that machine asks for Allow before an app starts an agent (peerlink 0.9.139+: app_start_asks).
+  if (p === 'me' && get) return relay(await pl.call('GET', 'me'));
   if (p === 'agents/start' && post) {
     const b = await readBody(req);
     const body = Object.fromEntries(['dir', 'name', 'space', 'role', 'first_prompt', 'model', 'effort']

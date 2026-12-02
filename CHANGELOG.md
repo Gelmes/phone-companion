@@ -7,6 +7,11 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.24.6 — 2026-12-01
+
+- The remote New agent sheet reads app_start_asks (peerlink 0.9.139+) and only shows the Allow step when that machine asks for it.
+  On older peerlinks it still says it *may* ask.
+
 ## 0.24.5 — 2026-12-01
 
 - The remote folder picker shows how many agents already run in each folder ("2 running").

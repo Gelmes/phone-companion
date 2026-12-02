@@ -288,7 +288,16 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
 
   // Another machine: its peerlink starts the agent (in its herdr window, else tmux), straight into the space.
   function remoteStart(into) {
-    const d = edSheet(into ? `New agent in ${into}` : 'New agent', `Starts Claude on ${machineLabel()} through its peerlink. It may ask for Allow on that screen first.`);
+    const where = machineLabel();
+    // true / false from peerlink 0.9.139+; null (older, or not read yet) = it may ask.
+    let asks = null;
+    const askLine = () => (asks === false ? '' : asks ? ' You click Allow on that screen first.' : ' It may ask for Allow on that screen first.');
+    const d = edSheet(into ? `New agent in ${into}` : 'New agent', `Starts Claude on ${where} through its peerlink.${askLine()}`);
+    api('me').then((m) => {
+      if (typeof m.app_start_asks !== 'boolean') return;
+      asks = m.app_start_asks;
+      const sub = d.querySelector('.hint-l'); if (sub) sub.textContent = `Starts Claude on ${where} through its peerlink.${askLine()}`;
+    }).catch(() => {});
     const q = el('input', 'ag-q'); q.type = 'search'; q.placeholder = 'Folder: type to filter, or a full path'; q.autocomplete = 'off';
     const box = el('div', 'ag-folders');
     const nm = el('input', 'ag-q'); nm.type = 'text'; nm.placeholder = 'Name (optional)'; nm.autocomplete = 'off'; nm.style.marginTop = '8px';
@@ -313,11 +322,11 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
     q.addEventListener('input', draw);
     const row = actions(d, [['Cancel', '', () => d.close()], ['Start agent', 'go', async (b) => {
       if (!dir) return;
-      b.disabled = true; b.textContent = 'Starting…'; err.hidden = true;
-      // peerlink asks on that machine's screen before an app starts an agent there.
-      const where = machineLabel();
-      const wait = el('p', 'hint-l pl-allow', `If ${where} asks, click Allow on its screen (it waits about a minute).`);
-      row.before(wait);
+      b.disabled = true; b.textContent = asks ? 'Waiting for Allow…' : 'Starting…'; err.hidden = true;
+      // peerlink may ask on that machine's screen before an app starts an agent there.
+      const wait = el('p', 'hint-l pl-allow', asks ? `Click Allow on ${where}’s screen to start it (it waits about a minute).`
+        : `If ${where} asks, click Allow on its screen (it waits about a minute).`);
+      if (asks !== false) row.before(wait);
       try {
         const r = await api('agents/start', { dir, name: nm.value, space: into, first_prompt: ta.value });
         toast(`Started in ${r.dir || dir}${r.space ? ` (${r.space})` : ''}`);
