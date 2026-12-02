@@ -16,7 +16,7 @@ function since(sec) {
   return `${Math.floor(s / 86400)}d`;
 }
 
-export function createPlAgents({ api, machine = () => 'local', local = () => true, toast, go, rerender, openFile }) {
+export function createPlAgents({ api, machine = () => 'local', machineLabel = () => 'that machine', local = () => true, toast, go, rerender, openFile }) {
   let peers = null;           // null = not loaded yet
   let tasks = null;
   let showClosed = false;
@@ -288,7 +288,7 @@ export function createPlAgents({ api, machine = () => 'local', local = () => tru
 
   // Another machine: its peerlink starts the agent (in its herdr window, else tmux), straight into the space.
   function remoteStart(into) {
-    const d = edSheet(into ? `New agent in ${into}` : 'New agent', 'Starts Claude on that machine through its peerlink.');
+    const d = edSheet(into ? `New agent in ${into}` : 'New agent', `Starts Claude on ${machineLabel()} through its peerlink, once you click Allow there.`);
     const q = el('input', 'ag-q'); q.type = 'search'; q.placeholder = 'Folder: type to filter, or a full path'; q.autocomplete = 'off';
     const box = el('div', 'ag-folders');
     const nm = el('input', 'ag-q'); nm.type = 'text'; nm.placeholder = 'Name (optional)'; nm.autocomplete = 'off'; nm.style.marginTop = '8px';
@@ -313,14 +313,20 @@ export function createPlAgents({ api, machine = () => 'local', local = () => tru
     q.addEventListener('input', draw);
     const row = actions(d, [['Cancel', '', () => d.close()], ['Start agent', 'go', async (b) => {
       if (!dir) return;
-      b.disabled = true; b.textContent = 'Starting…'; err.hidden = true;
+      b.disabled = true; b.textContent = 'Waiting for Allow…'; err.hidden = true;
+      // peerlink asks on that machine's screen before an app starts an agent there.
+      const where = machineLabel();
+      const wait = el('p', 'hint-l pl-allow', `Click Allow on ${where}’s screen to start it (it waits about a minute).`);
+      row.before(wait);
       try {
         const r = await api('agents/start', { dir, name: nm.value, space: into, first_prompt: ta.value });
         toast(`Started in ${r.dir || dir}${r.space ? ` (${r.space})` : ''}`);
         d.close();
         setTimeout(() => { peers = null; rerender(true); }, 6000);
       } catch (e) {
-        err.textContent = /not found|HTTP 404/i.test(e.message) ? 'That machine’s peerlink can’t start agents from the app yet: it needs 0.9.136.' : e.message;
+        wait.remove();
+        err.textContent = e.body?.step_up ? `Not allowed on ${where}: nobody clicked Allow in time, or it was refused. Nothing started.`
+          : /not found|HTTP 404/i.test(e.message) ? 'That machine’s peerlink can’t start agents from the app yet: it needs 0.9.136.' : e.message;
         err.hidden = false; b.disabled = false; b.textContent = 'Start agent';
       }
     }]]);

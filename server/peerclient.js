@@ -39,13 +39,13 @@ export function makePeerClient({ push, broadcast: send, link = { id: 'local', la
 
   const auth = () => ({ Authorization: `Bearer ${st.token}` });
 
-  async function call(method, p, body) {
+  async function call(method, p, body, { timeout = 10_000 } = {}) {
     if (!st.token) return { status: 409, body: { error: 'not paired' } };
     let r;
     try {
       r = await fetch(`${BASE}/api/client/${p}`, {
         method, headers: { ...auth(), ...(body ? { 'Content-Type': 'application/json' } : {}) },
-        body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(10_000),
+        body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(timeout),
       });
     } catch { setStatus('down'); return { status: 502, body: { error: 'peerlink daemon not reachable' } }; }
     const out = await r.json().catch(() => ({}));

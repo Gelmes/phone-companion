@@ -523,7 +523,7 @@ async function plRoute(p, req, res, url, pl) {
     const body = Object.fromEntries(['dir', 'name', 'space', 'role', 'first_prompt', 'model', 'effort']
       .filter((k) => typeof b[k] === 'string' && b[k].trim()).map((k) => [k, b[k].trim()]));
     console.log(`[pl] start agent in ${body.dir}${body.space ? ` (space ${body.space})` : ''}`);
-    return relay(await pl.call('POST', 'agents/start', body));
+    return relay(await pl.call('POST', 'agents/start', body, { timeout: 100_000 }));
   }
   // Editing agents (rename, role, space, lead, clear context): passed on with only the known fields.
   if (p === 'spaces' && get) return relay(await pl.call('GET', 'spaces'));
