@@ -7,6 +7,18 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.28.0 — 2026-12-01
+
+- Another machine's running Claude sessions on the Sessions tab, when its peerlink is 0.9.144+ (steps 2a/2b of
+  docs/peerlink-app-api.md). They use the same card as this PC's: working / done / your turn / needs you. A waiting
+  permission prompt shows Allow/Deny, and a question shows its answer form, answered on that machine through peerlink.
+  It updates live from the `session` stream event, with a sound and a phone notification for a new prompt there. On an
+  older peerlink, the agent list shows as before.
+- Answering needs the `drive` scope on that machine. Pairing with an invite now asks for it, capped at what the invite
+  gives; an older daemon gets the default ask.
+- Server: `/api/pl/@<machine>/sessions` and `/sessions/<id>/prompt` pass through with only the known fields.
+  `approval.js` takes a `submit` for where a question's answers go.
+
 ## 0.27.0 — 2026-12-01
 
 - Sessions tab: running agents are grouped by machine (This PC, then each other peerlink machine), then by space. Every

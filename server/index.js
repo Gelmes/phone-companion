@@ -530,6 +530,19 @@ async function plRoute(p, req, res, url, pl) {
   }
   // Editing agents (rename, role, space, lead, clear context): passed on with only the known fields.
   if (p === 'spaces' && get) return relay(await pl.call('GET', 'spaces'));
+  // Running Claude sessions on that machine, with any prompt waiting (peerlink 0.9.144+), and the answer
+  // to one (allow/deny, or a question's answers). The answer needs the "drive" scope there.
+  if (p === 'sessions' && get) return relay(await pl.call('GET', 'sessions'));
+  m = p.match(/^sessions\/([\w-]{1,80})\/prompt$/);
+  if (m && post) {
+    const b = await readBody(req);
+    const body = { prompt_id: String(b.prompt_id || '') };
+    if (b.decision === 'allow' || b.decision === 'deny') body.decision = b.decision;
+    else if (Array.isArray(b.answers)) body.answers = b.answers.slice(0, 8).map((a) => (Array.isArray(a?.pick) ? { pick: a.pick.filter(Number.isInteger).slice(0, 20) } : { text: String(a?.text || '').slice(0, 2000) }));
+    else return send(res, 400, { error: 'decision or answers' });
+    console.log(`[pl] answer ${m[1]} ${body.prompt_id} ${body.decision || 'answers'}`);
+    return relay(await pl.call('POST', `sessions/${m[1]}/prompt`, body, { timeout: 30_000 }));
+  }
   m = p.match(/^agents\/([\w-]{1,80})\/(config|space|clear)$/);
   if (m && post) {
     const b = await readBody(req);

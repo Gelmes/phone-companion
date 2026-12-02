@@ -72,12 +72,17 @@ export function makePeerClient({ push, broadcast: send, link = { id: 'local', la
   // once, with nothing to approve there; without one, you approve a code in its Inbox.
   async function register({ invite } = {}) {
     if (st.token && status !== 'unpaired' && !invite) return info();
+    // With an invite, ask for "drive" (answering prompts, peerlink 0.9.144+): the daemon caps it at what
+    // the invite gives. An older daemon doesn't know that scope (400), so ask again with its default.
+    const post = (scopes) => fetch(`${BASE}/api/client/register`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: APP_NAME, ...(invite ? { invite } : {}), ...(scopes ? { scopes } : {}) }),
+      signal: AbortSignal.timeout(10_000),
+    });
     let r;
     try {
-      r = await fetch(`${BASE}/api/client/register`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: APP_NAME, ...(invite ? { invite } : {}) }),
-        signal: AbortSignal.timeout(10_000),
-      });
+      r = await post(invite ? ['drive'] : null);
+      if (invite && r.status === 400) r = await post(null);
     } catch { setStatus('down'); return info(); }
     const b = await r.json().catch(() => ({}));
     if (!r.ok || !b.token) return { ...info(), error: b.error || `register failed (${r.status})` };
@@ -139,11 +144,32 @@ export function makePeerClient({ push, broadcast: send, link = { id: 'local', la
     let d; try { d = JSON.parse(data); } catch { return; }
     if (event === 'inbox') { inbox = d.items || d; broadcast('pl-inbox', inbox); return; }
     if (event === 'update') { broadcast('pl-update', d); return; }
+    if (event === 'session') { broadcast('pl-session', d); promptPush(d); return; }
     if (event !== 'message') return;
     broadcast('pl-message', d);
     const fresh = num(d.id) > num(st.lastId);
     if (fresh) { st.lastId = d.id; save(st); }
     if (fresh && d.needs_answer && Date.now() / 1000 - (d.ts || 0) < PUSH_MAX_AGE_S) notify(d);
+  }
+
+  // Another machine's Claude waits on a prompt: tell the phone once per prompt. This PC's own
+  // prompts already come through the local hooks.
+  const prompted = new Map();   // agent id -> prompt id last pushed
+  function promptPush(row) {
+    if (link.id === 'local' || !row?.id) return;
+    const pid = row.prompt?.id || '';
+    if (!pid || row.gone) { prompted.delete(row.id); return; }
+    if (prompted.get(row.id) === pid) return;
+    prompted.set(row.id, pid);
+    if (Date.now() / 1000 - (row.prompt.at || 0) > PUSH_MAX_AGE_S) return;
+    const what = row.prompt.kind === 'question' ? 'asks you' : row.prompt.kind === 'plan' ? 'has a plan for you' : `wants to use ${row.prompt.tool || 'a tool'}`;
+    push.send({
+      type: 'alert',
+      title: `[${link.label}] ${row.name || 'An agent'} ${what}`,
+      body: String(row.prompt.summary || '').replace(/\s+/g, ' ').slice(0, 180),
+      tag: `pl-prompt-${link.id}-${row.id}`,
+      data: { hash: '#/' },
+    }).catch((e) => console.warn('[peerlink] push failed', e.message));
   }
 
   function notify(m) {

@@ -208,9 +208,11 @@ function grouped(link, label, items, card, isWorking, needsMe) {
 function redrawSessions() { render(sessions, { animate: false }); drawRemote(); }
 
 // ---------- other machines' agents (Sessions tab) ----------
-// peerlink lists them but can't show their transcript or terminal, so a tap opens the agent in its
-// machine's Peerlink tab, ready to message.
-let remote = new Map();   // link -> { label, agents }
+// With peerlink 0.9.144+ there: its running Claude sessions, each with its state and any prompt
+// waiting, answered from here (allow/deny, questions). Live through the `pl-session` stream event.
+// Older peerlink: only its agent list. A tap opens the agent in its machine's Peerlink tab (no
+// transcript or terminal through peerlink yet).
+let remote = new Map();   // link -> { label, sessions: Map(id -> row) } | { label, agents: [] }
 let remoteBusy = false;
 async function loadRemote() {
   if (remoteBusy) return;
@@ -219,15 +221,85 @@ async function loadRemote() {
     const ms = (pl?.machines?.() || []).filter((m) => m.link !== 'local' && m.status === 'active');
     const next = new Map();
     await Promise.all(ms.map(async (m) => {
+      const base = `/api/pl/@${encodeURIComponent(m.link)}`;
       try {
-        const r = await fetch(`/api/pl/@${encodeURIComponent(m.link)}/peers`);
-        if (r.ok) next.set(m.link, { label: m.label || m.link, agents: (await r.json()).peers || [] });
+        const r = await fetch(`${base}/sessions`);
+        if (r.ok) { next.set(m.link, { label: m.label || m.link, sessions: new Map(((await r.json()).sessions || []).map((x) => [x.id, x])) }); return; }
+        const p = await fetch(`${base}/peers`);
+        if (p.ok) next.set(m.link, { label: m.label || m.link, agents: (await p.json()).peers || [] });
       } catch {}
     }));
     remote = next;
     drawRemote();
   } finally { remoteBusy = false; }
 }
+// One session changed on a machine (or ended: {id, gone}).
+function remoteSession(d) {
+  const m = remote.get(d.link);
+  if (!m?.sessions) return;
+  if (d.gone) m.sessions.delete(d.id); else m.sessions.set(d.id, d);
+  const fresh = d.prompt && !heardRemote.has(d.prompt.id);
+  if (d.prompt) heardRemote.add(d.prompt.id);
+  if (fresh) play('attention');
+  drawRemote();
+}
+const heardRemote = new Set();
+const REMOTE_STATE = (x) => (x.prompt ? 'needs-approval' : x.state === 'waiting' ? 'needs-input' : x.state === 'working' ? 'working' : 'done');
+
+async function answerRemote(link, row, el, body, label) {
+  const pid = row.prompt?.id;
+  if (!pid || optimistic.has(pid)) return null;
+  optimistic.set(pid, label);
+  el.classList.add('answered');
+  try {
+    const r = await fetch(`/api/pl/@${encodeURIComponent(link)}/sessions/${encodeURIComponent(row.id)}/prompt`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt_id: pid, ...body }),
+    });
+    const b = await r.clone().json().catch(() => ({}));
+    if (r.ok) return r;
+    optimistic.delete(pid); el.classList.remove('answered');
+    if (r.status === 409 && b.state === 'answered-elsewhere') toast(`Already answered on ${remote.get(link)?.label || 'that machine'}`);
+    else if (r.status === 403) toast(`Answering needs the "drive" permission on ${remote.get(link)?.label || 'that machine'}: pair again with a drive invite`);
+    else toast(b.error || 'Failed');
+    play('error');
+    return r;
+  } catch { optimistic.delete(pid); el.classList.remove('answered'); toast('Offline — not sent'); play('error'); return null; }
+}
+
+function remoteSessionCard(link, x) {
+  const el = tpl.content.firstElementChild.cloneNode(true);
+  const where = remote.get(link)?.label || link;
+  el.dataset.remote = link;
+  el.dataset.state = REMOTE_STATE(x);
+  el.dataset.approval = x.prompt?.id || '';
+  el.classList.toggle('answered', !!(x.prompt && optimistic.has(x.prompt.id)));
+  el.querySelector('.folder').textContent = x.name || (x.cwd || '').split(/[\\/]/).pop() || x.id;
+  el.querySelector('.space').hidden = true;
+  el.querySelector('.branch').textContent = x.branch ? `⎇ ${x.branch}` : '';
+  statePill(el.querySelector('.state'), REMOTE_STATE(x));
+  el.querySelector('.when').textContent = x.last_activity ? ago(x.last_activity * 1000) : '';
+  el.querySelector('.meta').textContent = [(x.cwd || '').split(/[\\/]/).pop(), x.place, x.title].filter(Boolean).join(' · ');
+  el.querySelector('.msg-preview').textContent = '';
+  if (x.prompt) {
+    const a = { ...x.prompt, terminal: null, questions: x.prompt.questions || undefined };
+    fillApproval(el.querySelector('.approval'), a, {
+      toast,
+      openTerminal: () => toast(`Answer it at ${where}`),
+      submit: async (answers) => (await answerRemote(link, x, el, { answers }, 'answers')) || new Response('{}', { status: 502 }),
+    });
+    el.querySelector('.allow').addEventListener('click', async (e) => {
+      e.stopPropagation(); navigator.vibrate?.(18); play('allow');
+      if ((await answerRemote(link, x, el, { decision: 'allow' }, 'allow'))?.ok) toast('Allowed');
+    });
+    el.querySelector('.deny').addEventListener('click', async (e) => {
+      e.stopPropagation(); navigator.vibrate?.([12, 40, 12]); play('deny');
+      if ((await answerRemote(link, x, el, { decision: 'deny' }, 'deny'))?.ok) toast('Denied');
+    });
+  }
+  el.addEventListener('click', () => { setTab('pl'); pl.openAgent(link, x.id); drawPlTabs(); });
+  return el;
+}
+
 function remoteCard(link, a) {
   const card = document.createElement('article');
   card.className = 'card pl-agent remote-agent';
@@ -243,11 +315,21 @@ function remoteCard(link, a) {
 }
 function drawRemote() {
   const box = $('#remote-list');
+  // Keep focus in a half-typed question answer: skip a redraw while one has it.
+  if (box.contains(document.activeElement) && document.activeElement.matches('input, textarea')) return;
   box.replaceChildren();
   for (const [link, m] of remote) {
-    const list = [...m.agents].sort((x, y) => (y.busy - x.busy) || x.name.localeCompare(y.name));
-    box.append(...grouped(link, m.label, list, (a) => remoteCard(link, a), (a) => !!a.busy, () => false));
-    if (!list.length && !folds.has(`m:${link}`)) { const p = document.createElement('p'); p.className = 'pl-path'; p.textContent = 'No agents running.'; box.append(p); }
+    let n;
+    if (m.sessions) {
+      const list = [...m.sessions.values()].sort((x, y) => (!!y.prompt - !!x.prompt) || ((y.state === 'working') - (x.state === 'working')) || String(x.name).localeCompare(String(y.name)));
+      n = list.length;
+      box.append(...grouped(link, m.label, list, (x) => remoteSessionCard(link, x), (x) => x.state === 'working', (x) => !!x.prompt));
+    } else {
+      const list = [...m.agents].sort((x, y) => (y.busy - x.busy) || x.name.localeCompare(y.name));
+      n = list.length;
+      box.append(...grouped(link, m.label, list, (a) => remoteCard(link, a), (a) => !!a.busy, () => false));
+    }
+    if (!n && !folds.has(`m:${link}`)) { const p = document.createElement('p'); p.className = 'pl-path'; p.textContent = 'No agents running.'; box.append(p); }
   }
 }
 setInterval(() => { if (tab === 'sessions' && document.visibilityState === 'visible') loadRemote(); }, 30_000);
@@ -634,6 +716,7 @@ function connect() {
     pl.addMessage(m);
   });
   es.addEventListener('pl-update', (e) => pl.update(JSON.parse(e.data)));
+  es.addEventListener('pl-session', (e) => remoteSession(JSON.parse(e.data)));
   es.addEventListener('pl-inbox', (e) => pl.setInbox(JSON.parse(e.data)));
   // (Re)connected: catch up on peerlink messages that arrived while we were away.
   es.onopen = () => { $('#conn').classList.add('live'); pl.load(); };

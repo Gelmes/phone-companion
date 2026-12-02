@@ -5,7 +5,7 @@
 const drafts = new Map();   // approval id -> [{ pick: Set<number>, text }]
 const sent = new Set();     // approval ids answered from this phone
 
-export function fillApproval(box, a, { openTerminal, toast } = {}) {
+export function fillApproval(box, a, { openTerminal, toast, submit } = {}) {
   const ask = box.querySelector('.ask');
   const kind = a.kind || 'permission';
   const form = kind === 'question' && a.questions?.length;
@@ -30,7 +30,7 @@ export function fillApproval(box, a, { openTerminal, toast } = {}) {
     // Built once per question, so picks and a half-typed answer survive re-renders.
     if (!qs || qs.dataset.for !== a.id) {
       qs?.remove();
-      qs = questionForm(a, toast);
+      qs = questionForm(a, toast, submit);
       box.querySelector('.buttons').after(qs);
     }
   } else qs?.remove();
@@ -48,7 +48,12 @@ export function fillApproval(box, a, { openTerminal, toast } = {}) {
   } else term?.remove();
 }
 
-function questionForm(a, toast) {
+// submit(answers) -> fetch Response; by default this PC's /api/answer.
+const answerHere = (a, answers) => fetch('/api/answer', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ id: a.id, answers }),
+});
+function questionForm(a, toast, submit = (answers) => answerHere(a, answers)) {
   const el = document.createElement('div');
   el.className = 'ap-qs';
   el.dataset.for = a.id;
@@ -111,10 +116,7 @@ function questionForm(a, toast) {
     document.activeElement?.blur?.();
     const answers = a.questions.map((q, i) => (state[i].pick.size ? { pick: [...state[i].pick].sort((x, y) => x - y) } : { text: state[i].text.trim() }));
     try {
-      const r = await fetch('/api/answer', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: a.id, answers }),
-      });
+      const r = await submit(answers);
       const body = await r.json().catch(() => ({}));
       if (r.ok) { drafts.delete(a.id); toast?.('Answered'); }
       else if (r.status === 409) toast?.('Already answered at the desk');
