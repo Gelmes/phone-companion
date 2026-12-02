@@ -506,6 +506,15 @@ async function plRoute(p, req, res, url, pl) {
     const { to, text, kind } = await readBody(req);
     return relay(await pl.call('POST', 'send', { to, text, kind: kind === 'task' ? 'task' : 'message' }));
   }
+  // A file or folder on that machine, and the file itself (peerlink 0.9.154, read-only, its allowed folders).
+  if ((p === 'files' || p === 'files/raw') && get) {
+    const q = new URLSearchParams();
+    for (const k of ['path', 'session']) if (url.searchParams.get(k)) q.set(k, url.searchParams.get(k));
+    if (p === 'files') return relay(await pl.call('GET', `files?${q}`, null, { timeout: 30_000 }));
+    const r = await pl.raw('GET', `files/raw?${q}`, { timeout: 120_000 });
+    res.writeHead(r.status, { 'Content-Type': r.type, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'" });
+    return res.end(r.buf);
+  }
   // That machine's Claude Code usage, from its own transcripts (peerlink 0.9.153).
   if (p === 'usage' && get) return relay(await pl.call('GET', 'usage', null, { timeout: 60_000 }));
   // Every live terminal on that machine, shells too (peerlink 0.9.148).

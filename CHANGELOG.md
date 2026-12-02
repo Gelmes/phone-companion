@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.43.0
+
+- Files on other machines (peerlink 0.9.154, read-only): file paths in another machine's chat open in the file viewer, from that machine. So do the Changes view's Open buttons and its Files tab. Browse folders, view text, Markdown and images, open PDFs, download the rest. Only the folders that machine lets apps read (its agents' folders by default); secrets are never served. Older peerlinks, and "Files for apps" switched off, say so.
+
 ## 0.42.0
 
 - Usage on other machines: the Usage sheet has a row to pick This PC or any connected machine, and shows that machine's Claude Code usage from its own transcripts. Needs peerlink 0.9.153 there (`GET usage`); older ones say so.

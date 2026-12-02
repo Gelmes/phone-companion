@@ -51,7 +51,7 @@ export function createDiff({ toast, openFile }) {
   let wrap = (() => { try { return localStorage.getItem('pc.diff.wrap') === '1'; } catch { return false; } })();
   let seq = 0;
   let root = null;          // repo root of the last load, for "Open" and the Files tab
-  let src = null;           // another machine's session: { get(q), label }; no file viewer there (yet)
+  let src = null;           // another machine's session: { get(q), label, openFile(path) }
 
   $('#diff-wrap').addEventListener('click', () => {
     wrap = !wrap;
@@ -97,11 +97,11 @@ export function createDiff({ toast, openFile }) {
 
   function tabs() {
     const seg = el('div', 'seg diff-seg');
-    for (const [id, label] of [['tree', 'Uncommitted'], ['commits', 'Commits'], ...(src ? [] : [['files', 'Files']])]) {
+    for (const [id, label] of [['tree', 'Uncommitted'], ['commits', 'Commits'], ['files', 'Files']]) {
       const b = el('button', '', label); b.type = 'button';
       b.classList.toggle('on', mode === id || (id === 'commits' && mode === 'commit'));
       // Files: browse the repo in the file viewer.
-      b.onclick = () => { if (id === 'files') return openFile?.(root || '.', address); mode = id; sha = null; load(); };
+      b.onclick = () => { if (id === 'files') return src ? src.openFile(root || '.') : openFile?.(root || '.', address); mode = id; sha = null; load(); };
       seg.append(b);
     }
     return seg;
@@ -152,9 +152,9 @@ export function createDiff({ toast, openFile }) {
     const n = el('span', 'diff-n');
     n.append(el('span', 'plus', `+${f.add}`), ' ', el('span', 'minus', `−${f.del}`));
     sm.append(n);
-    if (f.status !== 'D' && root && !src) {
+    if (f.status !== 'D' && root) {
       const open = el('button', 'diff-open', 'Open'); open.type = 'button';
-      open.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openFile?.(`${root}/${f.path}`); };
+      open.onclick = (e) => { e.preventDefault(); e.stopPropagation(); src ? src.openFile(`${root}/${f.path}`) : openFile?.(`${root}/${f.path}`); };
       sm.append(open);
     }
     card.append(sm);

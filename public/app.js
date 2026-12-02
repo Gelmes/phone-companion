@@ -336,6 +336,7 @@ function remoteChat(link, id) {
   const path = `sessions/${encodeURIComponent(id)}`;
   return {
     key: `${link}/${id}`, label,
+    openFile: (p, line) => openFile(p, null, line, { m: link, s: id }),
     load: (after) => pl.call(link, `${path}/transcript${after != null ? `?after=${encodeURIComponent(after)}` : ''}`),
     // No terminal peerlink can type into there (not herdr or tmux): the text goes as a peerlink message instead,
     // as the Peerlink tab sends it; the agent reads it at its next turn (an idle one starts one).
@@ -543,7 +544,10 @@ function openCurrent() {
     const row = m?.sessions?.get(id);
     const label = m?.label || link;
     // This PC's diff takes ?commit=, peerlink's ?sha=.
-    const source = { label, get: (q) => pl.call(link, `sessions/${encodeURIComponent(id)}/diff${q.replace(/^\?commit=/, '?sha=')}`) };
+    const source = {
+      label, get: (q) => pl.call(link, `sessions/${encodeURIComponent(id)}/diff${q.replace(/^\?commit=/, '?sha=')}`),
+      openFile: (p) => openFile(p, null, null, { m: link, s: id }),
+    };
     getDiff().then((d) => d.open(current.addr, { label: `${row?.name || id} · ${label}`, source }));
   } else if (current.view === 'diff') getDiff().then((d) => d.open(current.addr, { label: termLabel(current.addr).label }));
   if (current.view === 'file') getFiles().then((f) => f.open(current.addr));
@@ -553,13 +557,22 @@ function openCurrent() {
 let filesMod = null;
 let filesPromise = null;
 function getFiles() {
-  filesPromise ||= import('./files.js').then(({ createFiles }) => (filesMod = createFiles({ toast, go })));
+  filesPromise ||= import('./files.js').then(({ createFiles }) => (filesMod = createFiles({
+    toast, go,
+    // Another machine's files, through its peerlink (0.9.154): read-only, only folders it lets apps read.
+    remote: {
+      label: (m) => remote.get(m)?.label || pl.machines({ all: true }).find((x) => x.link === m)?.label || m,
+      view: (m, p, s) => pl.call(m, `files?path=${encodeURIComponent(p)}${s ? `&session=${encodeURIComponent(s)}` : ''}`),
+      raw: async (m, p, s) => (await pl.raw(m, 'GET', `files/raw?path=${encodeURIComponent(p)}${s ? `&session=${encodeURIComponent(s)}` : ''}`)).blob(),
+    },
+  })));
   return filesPromise;
 }
 // Open a file (absolute, or relative to a session's folder) in the viewer.
-async function openFile(p, base, line) {
+// on: { m, s } for a file on another machine (its link, and the agent whose folder relative paths start from).
+async function openFile(p, base, line, on) {
   const { fileRef } = await import('./files.js');
-  go(`#/f/${fileRef(p, base, line)}`);
+  go(`#/f/${fileRef(p, base, line, on)}`);
 }
 
 // The Changes view loads on first use too.

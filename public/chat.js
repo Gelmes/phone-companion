@@ -47,7 +47,7 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
     const el = document.createElement('div');
     el.className = `msg ${item.role}${item.source && item.source !== 'human' ? ` src-${item.source}` : ''}`;
     el.dataset.id = item.id;
-    if (item.role === 'assistant') { el.innerHTML = md(item.text); if (!remote) linkPaths(el, (p, line) => openFile?.(p, address, line)); linkRefs(el, folder); addCodeTools(el, { toast, run: runCmd }); }
+    if (item.role === 'assistant') { el.innerHTML = md(item.text); if (!remote) linkPaths(el, (p, line) => openFile?.(p, address, line)); else if (remote.openFile) { const r = remote; linkPaths(el, (p, line) => r.openFile(p, line)); } linkRefs(el, folder); addCodeTools(el, { toast, run: runCmd }); }
     else if (item.source === 'compact') compactNote(el, item.text);
     else userContent(el, item.text);
     return el;
@@ -60,7 +60,8 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
     d.innerHTML = '<summary>⟲ Conversation compacted · tap to read the summary</summary><div class="compact-body"></div>';
     const body = d.querySelector('.compact-body');
     body.innerHTML = md(String(text).replace(/^This session is being continued[^\n]*\n+/, '').replace(/^Summary:\s*/, ''));
-    linkPaths(body, (p, line) => openFile?.(p, address, line));
+    const r = remote;
+    linkPaths(body, (p, line) => (r ? r.openFile?.(p, line) : openFile?.(p, address, line)));
     addCodeTools(body, { toast });
     el.replaceChildren(d);
   }

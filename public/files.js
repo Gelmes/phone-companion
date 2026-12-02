@@ -1,6 +1,7 @@
 // File viewer (#/f/<ref>): code with line numbers and colouring, Markdown rendered, images,
-// folders to browse; anything else as a download. <ref> is base64url JSON {p, b, l}:
-// path, base terminal (relative paths resolve against its folder), line to jump to.
+// folders to browse; anything else as a download. <ref> is base64url JSON {p, b, l, m, s}:
+// path, base terminal (relative paths resolve against its folder), line to jump to; and for a
+// file on another machine, that machine's link and the agent (session) it came from.
 import { md } from './md.js';
 import { highlighter, langFor } from './diff.js';
 
@@ -8,8 +9,8 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const MAX_LINES = 6000;
 
-export const fileRef = (p, b, l) => {
-  const json = JSON.stringify({ p, ...(b ? { b } : {}), ...(l ? { l } : {}) });
+export const fileRef = (p, b, l, { m, s } = {}) => {
+  const json = JSON.stringify({ p, ...(b ? { b } : {}), ...(l ? { l } : {}), ...(m ? { m } : {}), ...(s ? { s } : {}) });
   return btoa(String.fromCharCode(...new TextEncoder().encode(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 };
 export const parseRef = (ref) => {
@@ -34,42 +35,85 @@ function ago(ms) {
   return `${Math.floor(s / 86400)}d`;
 }
 
-export function createFiles({ toast, go }) {
+// remote: { view(m, path, s) → json, raw(m, path, s) → Blob, label(m) } for files on another machine.
+export function createFiles({ toast, go, remote = null }) {
   const view = $('#file');
   const body = $('#file-body');
   let cur = null;          // { p, b, l }
   let data = null;
   let rawMd = false;
   let seq = 0;
+  let blobs = [];          // object URLs of another machine's files, freed on the next load
 
   const q = (p, b) => `path=${encodeURIComponent(p)}${b ? `&base=${encodeURIComponent(b)}` : ''}`;
-  const openPath = (p, b, l) => go(`#/f/${fileRef(p, b, l)}`);
+  // Another machine's folder stays on that machine (and with the agent it came from).
+  const here = () => (cur?.m ? { m: cur.m, s: cur.s } : {});
+  const openPath = (p, b, l) => go(`#/f/${fileRef(p, b, l, here())}`);
+
+  // The file itself: this PC's is a URL; another machine's is fetched with its pairing, then a blob URL.
+  async function rawUrl(p) {
+    if (!cur?.m) return `/api/files/raw?${q(p)}`;
+    const u = URL.createObjectURL(await remote.raw(cur.m, p, cur.s));
+    blobs.push(u);
+    return u;
+  }
+  async function openRaw(p, name) {
+    if (!cur?.m) { window.open(`/api/files/raw?${q(p)}`, '_blank'); return; }
+    try {
+      const blob = await remote.raw(cur.m, p, cur.s);
+      const u = URL.createObjectURL(blob); blobs.push(u);
+      // Images and PDFs open in a tab; anything else downloads under its name.
+      if (/^(image\/|application\/pdf)/.test(blob.type)) { window.open(u, '_blank'); return; }
+      const a = Object.assign(document.createElement('a'), { href: u, download: name || 'file' });
+      document.body.append(a); a.click(); a.remove();
+    } catch (e) { toast?.(`Couldn’t get it: ${e.message}`); }
+  }
+  const why = (e, m) => {
+    const who = remote?.label(m) || 'that machine';
+    if (e.body?.setting === 'app_files') return `“Files for apps” is off in ${who}’s peerlink (Settings)`;
+    if (e.status === 403) return `${who} doesn’t let apps read this: only “Folders apps may read”, or its agents’ folders`;
+    if (e.status === 404 && !e.body?.error) return `${who}’s peerlink can’t show files yet (needs 0.9.154)`;
+    return e.body?.error || e.message;
+  };
 
   $('#file-up').addEventListener('click', () => { if (data?.up) openPath(data.up); });
-  $('#file-raw').addEventListener('click', () => { if (data && data.kind !== 'dir') window.open(`/api/files/raw?${q(data.path)}`, '_blank'); });
+  $('#file-raw').addEventListener('click', () => { if (data && data.kind !== 'dir') openRaw(data.path, data.path.split(/[\\/]/).at(-1)); });
 
   async function load() {
     const my = ++seq;
+    blobs.forEach((u) => URL.revokeObjectURL(u)); blobs = [];
     body.replaceChildren(el('p', 'diff-msg', 'Opening…'));
     let r, d;
-    try { r = await fetch(`/api/files/view?${q(cur.p, cur.b)}`); d = await r.json(); }
-    catch { if (my === seq) body.replaceChildren(el('p', 'diff-msg', 'Offline')); return; }
+    if (cur.m) {
+      try { d = await remote.view(cur.m, cur.p, cur.s); }
+      catch (e) { if (my === seq) { body.replaceChildren(el('p', 'diff-msg', `${cur.p}: ${why(e, cur.m)}`)); data = null; } return; }
+    } else {
+      try { r = await fetch(`/api/files/view?${q(cur.p, cur.b)}`); d = await r.json(); }
+      catch { if (my === seq) body.replaceChildren(el('p', 'diff-msg', 'Offline')); return; }
+      if (my !== seq) return;
+      if (!r.ok) { body.replaceChildren(el('p', 'diff-msg', `${cur.p}: ${d.error || r.status}`)); data = null; return; }
+    }
     if (my !== seq) return;
-    if (!r.ok) { body.replaceChildren(el('p', 'diff-msg', `${cur.p}: ${d.error || r.status}`)); data = null; return; }
     data = d;
+    const sep = d.path.includes('\\') ? '\\' : '/';
     const parts = d.path.split(/[\\/]/);
     $('#file-title').textContent = parts.at(-1) || d.path;
-    $('#file-sub').textContent = parts.slice(0, -1).join('\\');
+    $('#file-sub').textContent = [cur.m && remote?.label(cur.m), parts.slice(0, -1).join(sep)].filter(Boolean).join(' · ');
     $('#file-up').hidden = !d.up;
     $('#file-raw').hidden = d.kind === 'dir';
     body.replaceChildren();
-    if (d.kind === 'dir') return renderDir(d);
-    if (d.kind === 'image') return body.append(Object.assign(el('img', 'file-img'), { src: `/api/files/raw?${q(d.path)}`, alt: parts.at(-1) }));
+    if (d.kind === 'dir') return renderDir(d, sep);
+    if (d.kind === 'image') {
+      const img = Object.assign(el('img', 'file-img'), { alt: parts.at(-1) });
+      body.append(img);
+      rawUrl(d.path).then((u) => { if (my === seq) img.src = u; }, (e) => { if (my === seq) body.replaceChildren(el('p', 'diff-msg', why(e, cur.m))); });
+      return;
+    }
     if (d.kind === 'pdf' || d.kind === 'binary') {
       const box = el('div', 'diff-msg');
       box.append(`${d.kind === 'pdf' ? 'PDF' : 'Binary file'} · ${size(d.size)} `);
       const a = el('button', 'chip', d.kind === 'pdf' ? 'Open' : 'Download'); a.type = 'button';
-      a.onclick = () => window.open(`/api/files/raw?${q(d.path)}`, '_blank');
+      a.onclick = () => openRaw(d.path, parts.at(-1));
       box.append(a); return body.append(box);
     }
     if (d.kind === 'markdown') {
@@ -88,7 +132,7 @@ export function createFiles({ toast, go }) {
 
   function note(d) { if (d.truncated) body.append(el('p', 'diff-msg', `Showing the first 1 MB of ${size(d.size)}.`)); }
 
-  function renderDir(d) {
+  function renderDir(d, sep = '\\') {
     if (d.up) {
       const up = el('button', 'file-row'); up.type = 'button';
       up.append(el('span', 'fi', '↰'), el('span', 'fn', '..'));
@@ -99,7 +143,7 @@ export function createFiles({ toast, go }) {
     for (const e of d.entries) {
       const row = el('button', 'file-row'); row.type = 'button';
       row.append(el('span', 'fi', e.dir ? '📁' : '📄'), el('span', 'fn', e.name), el('span', 'fm', e.dir ? ago(e.mtime) : `${size(e.size)} · ${ago(e.mtime)}`));
-      row.onclick = () => openPath(`${d.path}\\${e.name}`);
+      row.onclick = () => openPath(`${d.path.replace(/[\\/]+$/, '')}${sep}${e.name}`);
       body.append(row);
     }
     if (d.more) body.append(el('p', 'diff-msg', `…and ${d.more} more`));

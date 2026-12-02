@@ -125,7 +125,7 @@ Spec: `docs/peerlink-app-api.md`. peerlink side built by its maintainer (0.9.144
 - [x] Alerts set up at pairing with no second OK (invite grant), Allow also in the web UI, topmost ask (0.37; peerlink 0.9.149)
 - [x] **Step 3, uploads: images in other machines' chats** (0.38; peerlink 0.9.150). In the plan from the start (`POST sessions/<id>/upload`),
   but left out of the step 3 task sent to peerlink, so 0.9.146 shipped without it. Asked 2026-12-02 (t124)
-- [ ] **Step 5** — diff, commands, stop/focus done (0.39; peerlink 0.9.151); usage done (0.42; peerlink 0.9.153); files left (approved, peerlink building it) (Marco approved all incl. stop + files 2026-12-02; peerlink t125, order diff → commands → focus/stop → files → usage): files (`GET files?path=`), diffs (`sessions/<id>/diff`), usage, slash-command
+- [x] **Step 5** — diff, commands, stop/focus (0.39; peerlink 0.9.151); usage (0.42; peerlink 0.9.153); files (0.43; peerlink 0.9.154) (Marco approved all incl. stop + files 2026-12-02; peerlink t125, order diff → commands → focus/stop → files → usage): files (`GET files?path=`), diffs (`sessions/<id>/diff`), usage, slash-command
   list, stop / focus an agent — so Changes, Files, Usage, the `/` picker and End work on other machines too
 - [x] Shells list per machine (`GET terminals`, 0.9.148): on its Agents tab, opens in the terminal view (0.41)
 - [ ] Run without this PC's server: pair This PC from the phone too, phone keeps its own alert key, test with the server stopped
