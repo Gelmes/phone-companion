@@ -542,6 +542,9 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onMessag
     d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
     d.addEventListener('close', () => d.remove());
     d.innerHTML = `<h2></h2><p class="hint-l st"></p>
+      <h3 class="pl-mm-h">Address</h3>
+      <div class="pl-url-row"><input class="ag-q pl-addr" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false"><button type="button" class="chip pl-addr-save" disabled>Save</button></div>
+      <p class="hint-l">If its peerlink moved (a new port after Set up HTTPS, say): the pairing stays.</p>
       <h3 class="pl-mm-h">Pair again</h3>
       <p class="hint-l">With a new invite from its peerlink (Setup › Invite an app). Use this to give the app more, such as <b>drive</b> to answer prompts.</p>
       <div class="pl-url-row"><input class="ag-q pl-invite" placeholder="Invite link" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false"><button type="button" class="chip qr-btn">Scan QR</button></div>
@@ -551,6 +554,19 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onMessag
     q('h2').textContent = m.label || id;
     q('.st').textContent = [m.url, m.status === 'active' ? 'connected' : m.status].filter(Boolean).join(' · ');
     const inp = q('.pl-invite'), go = q('.go'), err = q('.pl-add-err');
+    const addr = q('.pl-addr'), addrSave = q('.pl-addr-save');
+    addr.value = m.url || '';
+    if (local) { addr.disabled = true; addr.title = 'This PC’s peerlink'; }
+    addr.addEventListener('input', () => { addrSave.disabled = local || !addr.value.trim() || addr.value.trim() === m.url; });
+    addrSave.onclick = async () => {
+      addrSave.disabled = true; err.hidden = true;
+      try {
+        if (direct.has(id)) direct.setUrl(id, addr.value);
+        else { const r = await api(`links/${encodeURIComponent(id)}/url`, { url: addr.value }); links.set(id, { ...links.get(id), ...r }); }
+        toast(`${m.label || id} now at ${addr.value.trim()}`);
+        d.close();
+      } catch (e) { err.textContent = e.message; err.hidden = false; addrSave.disabled = false; }
+    };
     const ok = () => { go.disabled = !/(^|[?&]invite=)pli_/.test(inp.value.trim()); };
     inp.addEventListener('input', ok);
     q('.cancel').onclick = () => d.close();

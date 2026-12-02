@@ -208,6 +208,6 @@ export function makePeerClient({ push, broadcast: send, link = { id: 'local', la
     inbox: () => inbox,
     unpair: async () => { closeStream(); forget(); return info(); },
     // Removed from the phone: stop talking to that daemon and drop its token.
-    stop() { stopped = true; clearTimeout(timer); timer = null; closeStream(); try { fs.unlinkSync(FILE); } catch {} },
+    stop({ forget = true } = {}) { stopped = true; clearTimeout(timer); timer = null; closeStream(); if (forget) try { fs.unlinkSync(FILE); } catch {} },
   };
 }

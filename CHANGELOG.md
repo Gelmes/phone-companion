@@ -7,6 +7,12 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.29.1 — 2026-12-01
+
+- **Change a machine's address** from its ⋯ menu in the side panel, keeping the pairing (no new invite). For a
+  peerlink that moved, e.g. to port 7900 after "Set up HTTPS with Tailscale" on peerlink 0.9.145+. Phone-paired
+  machines need an https:// address.
+
 ## 0.29.0 — 2026-12-01
 
 - **Pair a machine straight from the phone** (step 1 of docs/peerlink-app-api.md). An **https** invite link or QR in

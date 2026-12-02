@@ -682,6 +682,10 @@ const server = http.createServer(async (req, res) => {
       if (p === 'links' && req.method === 'POST') {
         try { return send(res, 200, await links.add(await readBody(req))); } catch (e) { return send(res, e.status || 500, { error: e.message }); }
       }
+      const mv = p.match(/^links\/([\w-]{1,40})\/url$/);
+      if (mv && req.method === 'POST') {
+        try { return send(res, 200, links.setUrl(mv[1], (await readBody(req)).url)); } catch (e) { return send(res, e.status || 500, { error: e.message }); }
+      }
       const rm = p.match(/^links\/([\w-]{1,40})\/remove$/);
       if (rm && req.method === 'POST') {
         try { links.remove(rm[1]); return send(res, 200, { ok: true }); } catch (e) { return send(res, e.status || 500, { error: e.message }); }

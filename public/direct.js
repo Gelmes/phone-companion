@@ -160,6 +160,20 @@ export function createDirect({ onStatus, onEvent, onList }) {
     return info(m);
   }
 
+  function setUrl(id, url) {
+    const m = machines.get(id);
+    if (!m) throw new Error('no such machine');
+    let u;
+    try { u = new URL(String(url || '').trim()); } catch { throw new Error('that isn’t a URL'); }
+    if (u.protocol !== 'https:') throw new Error('a machine paired from the phone needs an https:// address');
+    m.url = `${u.protocol}//${u.host}`;
+    save();
+    closeStream(id);
+    onList?.();
+    check(id);
+    return info(m);
+  }
+
   function remove(id) {
     closeStream(id);
     clearTimeout(timers.get(id));
@@ -177,7 +191,7 @@ export function createDirect({ onStatus, onEvent, onList }) {
   return {
     list: () => [...machines.values()].map(info),
     has: (id) => machines.has(id),
-    call, pair, remove,
+    call, pair, remove, setUrl,
     start() { for (const id of machines.keys()) check(id); },
   };
 }

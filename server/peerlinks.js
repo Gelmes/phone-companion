@@ -19,19 +19,23 @@ export function makePeerLinks({ push, broadcast }) {
   const list = () => [...clients.values()].map((c) => c.link).filter((l) => l.id !== 'local');
   const infos = () => [...clients.values()].map((c) => c.info());
 
+  // "100.x.y.z:7899" or "lab-pc" work too: http:// is added, and peerlink's port when none is given.
+  function baseOf(url) {
+    let raw = String(url || '').trim().replace(/\/+$/, '');
+    if (raw && !/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) raw = `http://${raw}${/:\d+$/.test(raw) ? '' : ':7899'}`;
+    let u;
+    try { u = new URL(raw); } catch { throw Object.assign(new Error('that isn’t a URL (e.g. http://100.64.0.2:7899)'), { status: 400 }); }
+    if (!/^https?:$/.test(u.protocol)) throw Object.assign(new Error('the URL must start with http:// or https://'), { status: 400 });
+    return `${u.protocol}//${u.host}`;
+  }
+
   // url may be an invite link (http://<addr>:<port>/pair?invite=pli_…&host=NAME): it pairs at once,
   // and the host names the machine unless a name is given.
   async function add({ label, url }) {
     let invite = null, host = '';
     try { const iu = new URL(String(url || '').trim()); invite = iu.searchParams.get('invite'); host = iu.searchParams.get('host') || ''; } catch {}
     const name = String(label || host || '').trim().slice(0, 40);
-    let u;
-    // "100.x.y.z:7899" or "lab-pc" work too: http:// is added, and peerlink's port when none is given.
-    let raw = String(url || '').trim().replace(/\/+$/, '');
-    if (raw && !/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) raw = `http://${raw}${/:\d+$/.test(raw) ? '' : ':7899'}`;
-    try { u = new URL(raw); } catch { throw Object.assign(new Error('that isn’t a URL (e.g. http://100.64.0.2:7899)'), { status: 400 }); }
-    if (!/^https?:$/.test(u.protocol)) throw Object.assign(new Error('the URL must start with http:// or https://'), { status: 400 });
-    const base = `${u.protocol}//${u.host}`;
+    const base = baseOf(url);
     if (!name) throw Object.assign(new Error('give the machine a name'), { status: 400 });
     if ([...clients.values()].some((c) => c.link.label.toLowerCase() === name.toLowerCase())) throw Object.assign(new Error('a machine has that name already'), { status: 409 });
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'pc';
@@ -57,5 +61,20 @@ export function makePeerLinks({ push, broadcast }) {
     broadcast('pl-links', infos());
   }
 
-  return { local, get: (id) => clients.get(id || 'local'), infos, add, remove };
+  // A machine moved (e.g. its peerlink now serves https on another port): same pairing, new address.
+  function setUrl(id, url) {
+    if (id === 'local') throw Object.assign(new Error('this PC’s peerlink address is fixed'), { status: 400 });
+    const c = clients.get(id);
+    if (!c) throw Object.assign(new Error('no such machine'), { status: 404 });
+    const base = baseOf(url);
+    c.stop({ forget: false });
+    const link = { ...c.link, url: base };
+    clients.set(id, makePeerClient({ push, broadcast, link }));
+    save(list());
+    console.log(`[pl] machine ${id} now at ${base}`);
+    broadcast('pl-links', infos());
+    return clients.get(id).info();
+  }
+
+  return { local, get: (id) => clients.get(id || 'local'), infos, add, remove, setUrl };
 }
