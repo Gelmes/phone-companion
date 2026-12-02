@@ -41,7 +41,7 @@ export function createDirect({ onStatus, onEvent, onList }) {
   const machines = new Map(read().map((m) => [m.id, { ...m, status: 'checking' }]));
   const streams = new Map();   // id -> AbortController
   const timers = new Map();
-  const save = () => write([...machines.values()].map(({ id, label, url, token, lastId }) => ({ id, label, url, token, lastId })));
+  const save = () => write([...machines.values()].map(({ id, label, url, token, lastId, grants }) => ({ id, label, url, token, lastId, grants })));
   const info = (m) => ({ link: m.id, label: m.label, url: m.url, status: m.status, direct: true });
 
   function setStatus(m, status, extra = {}) {
@@ -150,14 +150,15 @@ export function createDirect({ onStatus, onEvent, onList }) {
     // One entry per address: pairing again replaces it.
     let m = [...machines.values()].find((x) => x.url === p.base);
     if (!m) { m = { id: `d-${p.host.toLowerCase().replace(/[^a-z0-9-]/g, '') || 'pc'}`, status: 'checking' }; while (machines.has(m.id)) m.id += 'x'; }
-    Object.assign(m, { label: (label || '').trim() || m.label || p.host, url: p.base, token: b.token, lastId: m.lastId || '' });
+    // grants (peerlink 0.9.149): what the invite allowed besides scopes, e.g. "push" = may send alerts here, no OK on screen.
+    Object.assign(m, { label: (label || '').trim() || m.label || p.host, url: p.base, token: b.token, lastId: m.lastId || '', grants: Array.isArray(b.grants) ? b.grants : [] });
     machines.set(m.id, m);
     save();
     closeStream(m.id);
     onList?.();
     setStatus(m, 'checking');
     check(m.id);
-    return info(m);
+    return { ...info(m), grants: m.grants };
   }
 
   function setUrl(id, url) {

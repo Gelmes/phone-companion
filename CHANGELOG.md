@@ -7,6 +7,16 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.37.0 — 2026-12-02
+
+For peerlink 0.9.149:
+- **Alerts at pairing, no second OK**: an invite with *May send alerts to this phone* lets the app hand its alert
+  key over right after pairing, with nothing to press on that machine.
+- **Allow from the web UI**: when a machine does ask, it now also waits in its peerlink web UI Inbox; the app says
+  so and waits the full 2 minutes.
+- **"peerlink needs your Allow" alerts**: tapping one opens a sheet with a link to that machine's peerlink web UI,
+  the only place that can answer it.
+
 ## 0.36.0 — 2026-12-02
 
 - **Folding slides**: a machine or space opens by sliding down and closes by sliding up (Sessions and Agents),

@@ -73,7 +73,7 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
     if (path === 'pair') {
       const m = links.get(link);
       const inv = String(body?.invite || '').trim();
-      return direct.pair(/^pli_/.test(inv) ? `${m.url}/pair?invite=${inv}` : inv, m.label);
+      return direct.pair(/^pli_/.test(inv) ? `${m.url}/pair?invite=${inv}` : inv, m.label).then((info) => { alertsAfterPair(info); return info; });
     }
     if (path === 'answer') {
       // An option like "Approve c10" decides that approval too (as the server does for its machines).
@@ -88,7 +88,7 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
     }
     // agents/start and a new push key wait for an Allow on that machine's screen.
     const slow = path === 'agents/start' || (path === 'push/key' && method === 'POST');
-    return direct.call(link, method, path, body, { timeout: slow ? 100_000 : path.endsWith('/prompt') ? 30_000 : 15_000 });
+    return direct.call(link, method, path, body, { timeout: slow ? 135_000 : path.endsWith('/prompt') ? 30_000 : 15_000 });
   }
 
   async function api(path, body, method = body ? 'POST' : 'GET', link = LOCAL) {
@@ -348,6 +348,7 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
           const info = await direct.pair($('.url', d).value, $('.nm', d).value);
           d.close();
           toast(`Paired with ${info.label}, directly from this phone`);
+          alertsAfterPair(info);
           go(`#/pl/${encodeURIComponent(info.link)}`);
           return;
         }
@@ -564,6 +565,12 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
   }
 
   // A machine's menu (side panel ⋯): pair again with an invite (e.g. for more permissions), or remove it.
+  // An invite that said "May send alerts to this phone": hand the alert key over now, no OK on that screen.
+  function alertsAfterPair(info) {
+    if (!pushSetup || !info?.grants?.includes('push')) return;
+    pushSetup(info.link).then((r) => console.log('[push]', info.link, r.text), (e) => console.warn('[push] after pair', e.message));
+  }
+
   function machineMenu(id) {
     const m = links.get(id);
     if (!m) return;

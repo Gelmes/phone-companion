@@ -83,6 +83,8 @@ self.addEventListener('notificationclick', (e) => {
   // Tapping the notification opens that session's chat.
   const d = n.data || {};
   const hash = d.hash || (d.terminal ? `#/s/${d.terminal}` : '')
+    // "peerlink needs your Allow" (0.9.149): only that machine's web UI answers it.
+    || (d.kind === 'step_up' && d.host ? `#/su/${encodeURIComponent(d.host)}` : '')
     // From a machine's own peerlink (0.9.147): the app finds the machine by its host name.
     || (d.host ? `#/at/${encodeURIComponent(d.host)}/${encodeURIComponent(d.prompt ? d.agent || '-' : '-')}` : '');
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (all) => {

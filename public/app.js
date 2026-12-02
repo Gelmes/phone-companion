@@ -60,7 +60,7 @@ const pl = createPeerlink({
   // A machine paired straight from this phone: its sessions and messages arrive here, not over the server's SSE.
   onSession: (d) => remoteSession(d),
   onTranscript: (d) => remoteTranscript(d),
-  pushSetup: (link, o) => directPush(link, o),
+  pushSetup: (link, o) => { if (!o?.check) pushDone.add(link); return directPush(link, o); },
   onMessage: (m) => { if (m.needs_answer && m.state !== 'answered') play('message'); },
 });
 // One tab per peerlink machine. Alone, this PC's tab is just "Peerlink".
@@ -533,6 +533,26 @@ function getDiff() {
   return diffPromise;
 }
 
+// The web UI link needs a tap (a window opened from a notification's message would be blocked).
+function allowSheet(m, host) {
+  const d = document.createElement('dialog');
+  d.className = 'sheet ag-sheet';
+  d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+  d.addEventListener('close', () => d.remove());
+  const name = m?.label || host;
+  d.innerHTML = `<h2></h2><p class="hint-l"></p><div class="sheet-actions"><button type="button" class="chip cancel">Close</button><a class="chip go" target="_blank" rel="noopener">Open its peerlink</a></div>`;
+  d.querySelector('h2').textContent = `${name} needs your Allow`;
+  d.querySelector('p').textContent = m
+    ? `Open ${name}'s peerlink web UI and press Allow in its Inbox, or press OK on that machine's screen.`
+    : `Open ${host}'s peerlink web UI and press Allow in its Inbox, or press OK on that machine's screen.`;
+  const a = d.querySelector('a');
+  if (m) a.href = m.url; else a.remove();
+  a.addEventListener('click', () => d.close());
+  d.querySelector('button').onclick = () => d.close();
+  document.body.append(d);
+  d.showModal();
+}
+
 function route() {
   if (location.hash === '#/devices') { history.replaceState(null, '', '#/'); openDevices(); }
   // #/pl (this PC) or #/pl/<machine>: that machine's tab (notifications link here).
@@ -545,6 +565,15 @@ function route() {
     history.replaceState(null, '', '#/');
     if (m && agent !== '-') { go(`#/r/${encodeURIComponent(m.link)}/${encodeURIComponent(agent)}`); return; }
     if (m) showMachine(m.link);
+  }
+  // #/su/<host>: a "peerlink needs your Allow" alert (0.9.149). Only that machine's web UI can answer it.
+  const su = /^#\/su\/([^/]+)$/.exec(location.hash);
+  if (su) {
+    const host = decodeURIComponent(su[1]).toLowerCase();
+    const hostOf = (m) => { try { return new URL(m.url).hostname.toLowerCase().split('.')[0]; } catch { return ''; } };
+    const m = pl.machines({ all: true }).find((x) => x.url && /^https:/.test(x.url) && (hostOf(x) === host || String(x.label || '').toLowerCase() === host));
+    history.replaceState(null, '', '#/');
+    allowSheet(m, host);
   }
   const plm = /^#\/pl(?:\/([^/]+))?$/.exec(location.hash);
   if (plm) { history.replaceState(null, '', '#/'); showMachine(plm[1] ? decodeURIComponent(plm[1]) : 'local'); }
@@ -935,6 +964,7 @@ async function directPush(link, { check = false } = {}) {
   const twin = pl.twinOf(link);
   const selfPush = (on) => { if (twin) fetch(`/api/pl/links/${encodeURIComponent(twin)}/selfpush`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) }).catch(() => {}); };
   const me = await pl.call(link, 'me');
+  const granted = (me.grants || []).includes('push');   // paired with "May send alerts to this phone" (0.9.149)
   if (!me.push) return fail(`${label}’s peerlink is too old to send alerts itself (needs 0.9.147).`, false);
   if (me.push.sends && me.push.key_ok && me.push.subscribed) { selfPush(true); return { text: `${label} sends alerts to this phone itself.`, canSetUp: false, sends: true }; }
   const k = await pl.call(link, 'push/key');
@@ -943,10 +973,10 @@ async function directPush(link, { check = false } = {}) {
   if (!v) return fail('Couldn’t get the alert key from this PC’s server: open the app while the server is up.');
   if (check) return fail(k.publicKey === v.publicKey ? `${label} has the key; this phone isn’t subscribed yet.` : `Not set up: ${label} doesn’t send alerts to this phone yet.`);
   if (k.publicKey !== v.publicKey) {
-    toast(`Press OK on ${label}’s screen so it can send alerts to this phone`);
+    if (!granted || k.publicKey) toast(`Allow it on ${label}: press OK on its screen, or Allow in its peerlink web UI (Inbox)`);
     try { await pl.call(link, 'push/key', v, 'POST'); }
     // peerlink says why: Cancel, nobody answered, another question already showing, no screen to ask on.
-    catch (e) { return fail(e.body?.step_up ? `${label} didn’t allow it — ${e.message.replace(/^not allowed on this machine's screen \((.*)\)$/, '$1')}. The OK/Cancel box shows on ${label}’s own desktop (it may open behind other windows: look for a flashing peerlink icon in its taskbar).` : `${label}: ${e.message}`); }
+    catch (e) { return fail(e.body?.step_up ? `${label} didn’t allow it — ${e.message.replace(/^not allowed on this machine's screen \((.*)\)$/, '$1')}. It asks on ${label}’s own desktop and in its peerlink web UI Inbox (Allow on this machine), for 2 minutes.` : `${label}: ${e.message}`); }
   }
   const r = await pl.call(link, 'push/subscribe', { subscription: sub.toJSON() }, 'POST');
   selfPush(!!r.sends);
