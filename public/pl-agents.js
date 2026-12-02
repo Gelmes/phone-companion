@@ -303,7 +303,7 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
       const hits = list.filter((f) => !s || f.dir.toLowerCase().includes(s)).slice(0, 40);
       for (const f of hits) {
         const b = el('button', `ag-folder${dir === f.dir ? ' on' : ''}`); b.type = 'button';
-        b.append(el('b', '', f.name || f.dir), el('small', '', [f.running ? 'running' : '', f.dir].filter(Boolean).join(' · ')));
+        b.append(el('b', '', f.name || f.dir), el('small', '', [typeof f.running === 'number' ? (f.running ? `${f.running} running` : '') : f.running ? 'running' : '', f.dir].filter(Boolean).join(' · ')));
         b.onclick = () => { dir = f.dir; go.disabled = false; draw(); };
         box.append(b);
       }

@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.24.5 — 2026-12-01
+
+- The remote folder picker shows how many agents already run in each folder ("2 running").
+
 ## 0.24.4 — 2026-12-01
 
 - Less load on the PC: the peerlink roster is read every 30 s instead of every 5 s (each read past peerlink's cache starts
