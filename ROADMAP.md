@@ -130,7 +130,7 @@ Spec: `docs/peerlink-app-api.md`. peerlink side built by its maintainer (0.9.144
 - [x] Shells list per machine (`GET terminals`, 0.9.148): on its Agents tab, opens in the terminal view (0.41)
 - [x] Run without this PC's server (0.44): starts and runs on the phone's own pairings with the server off, This PC paired both ways shows once, one source of alerts, key kept on the phone. tested by Marco with the server stopped 2026-12-02 (direct pairings, This PC included, kept working)
 - [ ] Retire the "through this PC" connections (plan: `docs/retire-server.md`):
-  1. [ ] This PC is its peerlink pairing, server up or not
+  1. [x] This PC is its peerlink pairing, server up or not (0.50)
   2. [ ] Answer from the notification for every machine (service worker → that machine's peerlink)
   3. [ ] Quiet / Off per kind in the service worker
   4. [ ] Opt-in "Your turn" alerts from peerlink (George)

@@ -150,14 +150,14 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
   // (renfri.tailnet.ts.net and renfri.other:7900 are one machine) or the same label. The tab is the phone's own
   // pairing while it is connected, else the server's; the side panel still lists both, to manage each.
   function hostOf(m) { try { const h = new URL(m.url).hostname.toLowerCase(); return /^[\d.]+$/.test(h) ? h : h.split('.')[0]; } catch { return ''; } }
-  // This PC: the phone's own pairing whose host is the one serving this app. While this PC's server is up its
-  // connection stays the tab (it has more: hooks, herdr); with the server off, the phone's pairing takes over.
+  // This PC: the phone's own pairing whose host is the one serving this app. It is This PC, like any machine paired
+  // both ways: the server's connection only stands in while the phone's own is down.
   const pageHost = (() => { const h = location.hostname.toLowerCase(); return /^[\d.]+$/.test(h) ? h : h.split('.')[0]; })();
   function twins() {
     const hide = new Map();   // hidden id -> the id shown for it
     const lo = links.get(LOCAL);
     const pcTwin = [...links.values()].find((d) => d.direct && pageHost && hostOf(d) === pageHost);
-    if (pcTwin) { if (['active', 'checking'].includes(lo?.status)) hide.set(pcTwin.link, LOCAL); else hide.set(LOCAL, pcTwin.link); }
+    if (pcTwin) { if (pcTwin.status === 'active' || lo?.status !== 'active') hide.set(LOCAL, pcTwin.link); else hide.set(pcTwin.link, LOCAL); }
     for (const d of links.values()) {
       if (!d.direct || d === pcTwin) continue;
       const s = [...links.values()].find((x) => !x.direct && x.link !== LOCAL

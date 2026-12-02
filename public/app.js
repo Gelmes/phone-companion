@@ -56,7 +56,7 @@ const pl = createPeerlink({
   go: (hash) => go(hash),
   openFile: (p, b, l) => openFile(p, b, l),
   onBadge(c) { plCounts = c; drawPlTabs(); },
-  onMachines() { drawPlTabs(); if (drawer.classList.contains('open')) renderDrawer(); setTimeout(loadRemote, 0); setTimeout(directPushAll, 0); },
+  onMachines() { render(sessions, { animate: false }); drawPlTabs(); if (drawer.classList.contains('open')) renderDrawer(); setTimeout(loadRemote, 0); setTimeout(directPushAll, 0); },
   // A machine paired straight from this phone: its sessions and messages arrive here, not over the server's SSE.
   onSession: (d) => remoteSession(d),
   onTranscript: (d) => remoteTranscript(d),
@@ -234,14 +234,17 @@ function soundsFor(prev, next) {
 
 // This PC's server: 'checking', 'up', or 'down' (off or unreachable: the app runs on its own pairings).
 let server = 'checking';
+// The server's own list of This PC's sessions: only while it's up and This PC isn't paired from the phone (then that
+// pairing is This PC, with the other machines).
+const serverList = () => { if (server === 'down') return false; try { return pl.machines().some((m) => m.link === 'local'); } catch { return true; } };   // try: pl may not exist yet at startup
 function render(next, { animate = true } = {}) {
   if (animate) soundsFor(sessions, next);
   sessions = next;
   const apply = () => {
     if (sessView === 'active') { listEl.replaceChildren(); $('#empty').hidden = true; drawActive(); return; }
     // With the server off there is no "This PC" list from it (its peerlink pairing, if any, shows below).
-    listEl.replaceChildren(...(server === 'down' ? [] : grouped('local', 'This PC', next, cardFor, (s) => s.state === 'working', (s) => !!s.approval)));
-    $('#empty').hidden = next.length > 0 || server === 'down';
+    listEl.replaceChildren(...(!serverList() ? [] : grouped('local', 'This PC', next, cardFor, (s) => s.state === 'working', (s) => !!s.approval)));
+    $('#empty').hidden = next.length > 0 || !serverList();
   };
   const inboxVisible = !$('#inbox').hidden;
   // A list update moves cards only; never while a page slide is running (it would reuse it), and
@@ -506,7 +509,7 @@ function drawActive() {
   const box = $('#active-list');
   if (box.contains(document.activeElement) && document.activeElement.matches('input, textarea')) return;
   const items = [];
-  if (server !== 'down') {
+  if (serverList()) {
     for (const s of sessions) items.push({ rank: RANK[s.approval ? 'needs-approval' : s.state] ?? 3, at: s.at || 0, card: () => machineTag(cardFor(s), 'This PC') });
   }
   for (const [link, m] of remote) {
