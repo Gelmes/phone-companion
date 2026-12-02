@@ -63,7 +63,7 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
     const now = new Set(direct.list().map((i) => i.link));
     for (const id of [...links.keys()]) if (links.get(id).direct && !now.has(id)) { links.delete(id); dropLink(id, true); }
     for (const i of direct.list()) links.set(i.link, { ...links.get(i.link), ...i });
-    if (!links.has(sel)) pick(LOCAL, false);
+    fixSel();
     onMachines?.();
     render();
   }
@@ -134,6 +134,8 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
     if (id !== LOCAL && !links.has(id)) return;
     const was = links.get(id)?.status;
     links.set(id, { ...links.get(id), ...s, link: id });
+    // Its twin's tab may take over (the phone's pairing dropped, or came back).
+    if (s.status !== was && canon(sel) !== sel) pick(canon(sel), false);
     if (s.status !== was) onMachines?.();
     if (s.status === 'active' && (was !== 'active' || !loaded.has(id))) load(id);
     else {
@@ -142,12 +144,36 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
     }
   }
 
+  // One machine paired both ways (through the server and from this phone) gets one tab. Twins: the same host name
+  // (renfri.tailnet.ts.net and renfri.other:7900 are one machine) or the same label. The tab is the phone's own
+  // pairing while it is connected, else the server's; the side panel still lists both, to manage each.
+  function hostOf(m) { try { const h = new URL(m.url).hostname.toLowerCase(); return /^[\d.]+$/.test(h) ? h : h.split('.')[0]; } catch { return ''; } }
+  function twins() {
+    const hide = new Map();   // hidden id -> the id shown for it
+    for (const d of links.values()) {
+      if (!d.direct) continue;
+      const s = [...links.values()].find((x) => !x.direct && x.link !== LOCAL
+        && ((hostOf(x) && hostOf(x) === hostOf(d)) || String(x.label || '').toLowerCase() === String(d.label || '').toLowerCase()));
+      if (!s) continue;
+      if (d.status === 'active' || s.status !== 'active') hide.set(s.link, d.link); else hide.set(d.link, s.link);
+    }
+    return hide;
+  }
+  function canon(id) { return twins().get(id) || id; }
+  function fixSel() {
+    let want = sel;
+    try { want = localStorage.getItem('pc.pl.link') || sel; } catch {}
+    if (!links.has(want)) want = links.has(sel) ? sel : LOCAL;
+    if (canon(want) !== sel) pick(canon(want), false);
+  }
+  function shown() { const h = twins(); return [...links.values()].filter((m) => !h.has(m.link)); }
+
   // The machines the server knows; one removed takes its messages with it.
   function setLinks(infos) {
     const ids = new Set(infos.map((i) => i.link || LOCAL));
     for (const id of [...links.keys()]) if (!ids.has(id) && !links.get(id)?.direct) { links.delete(id); dropLink(id, true); }
     for (const i of infos) { const id = i.link || LOCAL; if (!links.has(id)) links.set(id, { ...i, link: id }); else links.set(id, { ...links.get(id), label: i.label, url: i.url }); }
-    if (!links.has(sel)) pick(LOCAL, false);
+    fixSel();
     onMachines?.();
     render();
   }
@@ -527,6 +553,7 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
   // Show one machine (its tab was picked).
   function show(id) {
     if (!links.has(id)) id = LOCAL;
+    id = canon(id);
     const changed = id !== sel;
     pick(id);
     if (changed && isActive(id) && (filter === 'agents' || filter === 'tasks')) views.refresh(filter).then(() => { if (sel === id) render(); });
@@ -611,7 +638,10 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
     // A call on one machine (server-linked or direct), for the Sessions tab.
     call: (link, path, body, method) => api(path, body, method, link),
     isDirect: (link) => direct.has(link),
-    machines: () => [...links.values()],
+    // One per machine (tabs, Sessions); all: every pairing, for the side panel.
+    machines: ({ all = false } = {}) => (all ? [...links.values()] : shown()),
+    // The other pairing of the same machine, if it is paired both ways.
+    twinOf(id) { const h = twins(); if (h.has(id)) return h.get(id); for (const [k, v] of h) if (v === id) return k; return null; },
     selected: () => sel,
     load: () => load(),
     shown() { render(); },

@@ -288,9 +288,11 @@ function redrawSessions() { render(sessions, { animate: false }); drawRemote(); 
 // transcript or terminal through peerlink yet).
 let remote = new Map();   // link -> { label, sessions: Map(id -> row) } | { label, agents: [] }
 let remoteBusy = false;
+let remoteAgain = false;
 async function loadRemote() {
-  if (remoteBusy) return;
+  if (remoteBusy) { remoteAgain = true; return; }
   remoteBusy = true;
+  remoteAgain = false;
   try {
     const ms = (pl?.machines?.() || []).filter((m) => m.link !== 'local' && m.status === 'active');
     const next = new Map();
@@ -307,7 +309,7 @@ async function loadRemote() {
     }));
     remote = next;
     drawRemote();
-  } finally { remoteBusy = false; }
+  } finally { remoteBusy = false; if (remoteAgain) setTimeout(loadRemote, 0); }
 }
 // One session changed on a machine (or ended: {id, gone}).
 function remoteSession(d) {
@@ -617,14 +619,17 @@ function renderDrawer() {
   ms.className = 'ws pl-drawer';
   ms.innerHTML = '<div class="ws-name">Machines</div>';
   const STATUS = { active: 'connected', pending: 'waiting for approval', unpaired: 'not paired', down: 'can’t reach', off: 'switched off', checking: 'checking…' };
-  for (const m of pl.machines()) {
+  const tabs = new Set(pl.machines().map((m) => m.link));
+  for (const m of pl.machines({ all: true })) {
     const b = document.createElement('button');
     b.className = 'ws-term';
     b.classList.toggle('current', tab === 'pl' && pl.selected() === m.link);
     b.innerHTML = '<span class="pl-dot"></span><span class="n"></span><span class="k"></span>';
     b.querySelector('.pl-dot').classList.add(`st-${m.status}`);
     b.querySelector('.n').textContent = m.label || m.link;
-    b.querySelector('.k').textContent = STATUS[m.status] || m.status || '';
+    // Paired both ways: say which pairing each row is, and which one the tab uses.
+    const twin = !!pl.twinOf(m.link);
+    b.querySelector('.k').textContent = [STATUS[m.status] || m.status || '', twin && (m.direct ? 'from this phone' : 'through this PC'), twin && tabs.has(m.link) && 'tab'].filter(Boolean).join(' · ');
     b.addEventListener('click', () => { closeDrawer(); if (current.view !== 'inbox') go('#/'); showMachine(m.link); });
     // ⋯: pair again (e.g. for more permissions) or remove it.
     const more = document.createElement('button');

@@ -7,6 +7,15 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.32.0 — 2026-12-01
+
+- **One tab per machine.** A machine paired both through this PC and from the phone (same host name, or same
+  name) gets one tab and one Sessions section: the phone's own pairing while it is connected, else this PC's.
+  The side panel still lists both, marked "from this phone" / "through this PC" (and which is the tab), so each
+  can be re-paired, moved or removed. Alerts still come through this PC's pairing.
+- The tab you picked last comes back after a reload even when the server's machines arrive after the phone's.
+- The Sessions page no longer misses a machine when two refreshes overlap.
+
 ## 0.31.1 — 2026-12-01
 
 - Other machines' chats follow peerlink 0.9.146's final shapes: a session that ended says so; a reply refused
