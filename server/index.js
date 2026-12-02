@@ -516,6 +516,15 @@ async function plRoute(p, req, res, url, pl) {
     if (r.status === 200 && r.body) r.body.jiraBase = String(cfg.jiraBaseUrl || '').replace(/\/+$/, '');
     return relay(r);
   }
+  // Starting an agent on a peerlink machine (0.9.136+): its folders, then start, with only the known fields.
+  if (p === 'agents/folders' && get) return relay(await pl.call('GET', 'agents/folders'));
+  if (p === 'agents/start' && post) {
+    const b = await readBody(req);
+    const body = Object.fromEntries(['dir', 'name', 'space', 'role', 'first_prompt', 'model', 'effort']
+      .filter((k) => typeof b[k] === 'string' && b[k].trim()).map((k) => [k, b[k].trim()]));
+    console.log(`[pl] start agent in ${body.dir}${body.space ? ` (space ${body.space})` : ''}`);
+    return relay(await pl.call('POST', 'agents/start', body));
+  }
   // Editing agents (rename, role, space, lead, clear context): passed on with only the known fields.
   if (p === 'spaces' && get) return relay(await pl.call('GET', 'spaces'));
   m = p.match(/^agents\/([\w-]{1,80})\/(config|space|clear)$/);

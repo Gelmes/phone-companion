@@ -256,8 +256,9 @@ export function createPlAgents({ api, machine = () => 'local', local = () => tru
   // joins peerlink (it starts in its folder's space).
   const moving = new Map();   // terminal -> space, until the agent shows up
   async function newAgent(space) {
-    const { openStartSheet } = await import('./agents.js');
     const into = space && space !== 'default' ? space : '';
+    if (!local()) return remoteStart(into);
+    const { openStartSheet } = await import('./agents.js');
     openStartSheet({
       toast, places: false, kinds: false,
       title: into ? `New agent in ${into}` : 'New agent',
@@ -285,6 +286,54 @@ export function createPlAgents({ api, machine = () => 'local', local = () => tru
     rerender(true);
   }
 
+  // Another machine: its peerlink starts the agent (in its herdr window, else tmux), straight into the space.
+  function remoteStart(into) {
+    const d = edSheet(into ? `New agent in ${into}` : 'New agent', 'Starts Claude on that machine through its peerlink.');
+    const q = el('input', 'ag-q'); q.type = 'search'; q.placeholder = 'Folder: type to filter, or a full path'; q.autocomplete = 'off';
+    const box = el('div', 'ag-folders');
+    const nm = el('input', 'ag-q'); nm.type = 'text'; nm.placeholder = 'Name (optional)'; nm.autocomplete = 'off'; nm.style.marginTop = '8px';
+    const ta = el('textarea', 'ag-task'); ta.rows = 2; ta.placeholder = 'First message (optional)';
+    const err = el('p', 'pl-add-err'); err.hidden = true;
+    d.append(q, box, nm, ta, err);
+    let list = null, dir = null, home = '';
+    const draw = () => {
+      box.replaceChildren();
+      if (!list) { box.append(el('p', 'hint-l', 'Loading folders…')); return; }
+      const s = q.value.trim().toLowerCase();
+      const hits = list.filter((f) => !s || f.dir.toLowerCase().includes(s)).slice(0, 40);
+      for (const f of hits) {
+        const b = el('button', `ag-folder${dir === f.dir ? ' on' : ''}`); b.type = 'button';
+        b.append(el('b', '', f.name || f.dir), el('small', '', [f.running ? 'running' : '', f.dir].filter(Boolean).join(' · ')));
+        b.onclick = () => { dir = f.dir; go.disabled = false; draw(); };
+        box.append(b);
+      }
+      if (/^[a-z]:[\\/]|^[\\/~]/i.test(s) && !hits.length) { dir = q.value.trim(); go.disabled = false; box.append(el('p', 'hint-l', `Use ${dir}`)); }
+      else if (!hits.length) box.append(el('p', 'hint-l', 'No folder matches.'));
+    };
+    q.addEventListener('input', draw);
+    const row = actions(d, [['Cancel', '', () => d.close()], ['Start agent', 'go', async (b) => {
+      if (!dir) return;
+      b.disabled = true; b.textContent = 'Starting…'; err.hidden = true;
+      try {
+        const r = await api('agents/start', { dir, name: nm.value, space: into, first_prompt: ta.value });
+        toast(`Started in ${r.dir || dir}${r.space ? ` (${r.space})` : ''}`);
+        d.close();
+        setTimeout(() => { peers = null; rerender(true); }, 6000);
+      } catch (e) {
+        err.textContent = /not found|HTTP 404/i.test(e.message) ? 'That machine’s peerlink can’t start agents from the app yet: it needs 0.9.136.' : e.message;
+        err.hidden = false; b.disabled = false; b.textContent = 'Start agent';
+      }
+    }]]);
+    const go = row.querySelector('.go'); go.disabled = true;
+    d.showModal();
+    draw();
+    api('agents/folders').then((r) => { list = r.folders || []; home = r.home || ''; draw(); }).catch((e) => {
+      list = [];
+      err.textContent = /not found|HTTP 404/i.test(e.message) ? 'That machine’s peerlink can’t start agents from the app yet: it needs 0.9.136. You can still type a full path.' : e.message;
+      err.hidden = false; draw();
+    });
+  }
+
   function spaceHead(space, list, isFolded) {
     const h = el('div', 'pl-space-head');
     const b = el('button', `ws-name pl-space${isFolded ? ' folded' : ''}`);
@@ -294,7 +343,7 @@ export function createPlAgents({ api, machine = () => 'local', local = () => tru
     b.append(el('span', 'chev', '▾'), el('span', 'nm', space), el('span', 'cnt', busy ? `${list.length} · ${busy} working` : String(list.length)));
     b.onclick = () => toggleFold(space);
     h.append(b);
-    if (local()) {
+    {
       const add = el('button', 'chip pl-space-add', '＋'); add.type = 'button';
       add.title = `New agent in ${space}`; add.setAttribute('aria-label', add.title);
       add.onclick = () => newAgent(space);
@@ -305,7 +354,7 @@ export function createPlAgents({ api, machine = () => 'local', local = () => tru
 
   function agentsView() {
     const box = el('div', 'pl-view');
-    if (local()) {
+    {
       const top = el('div', 'pl-agents-top');
       const nb = el('button', 'chip pl-new-agent', '＋ New agent'); nb.type = 'button';
       nb.onclick = () => newAgent('');

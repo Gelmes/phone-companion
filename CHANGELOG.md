@@ -7,6 +7,13 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.24.0 — 2026-12-01
+
+- **＋ New agent** and a space's **＋** now work on other machines' tabs too: that machine's peerlink starts Claude
+  (in its herdr window, else tmux), straight into the space. Pick from its folders, or type a full path; a name and a
+  first message are optional. It needs peerlink 0.9.136 there; older ones say so in the sheet.
+- Server: `/api/pl/<machine>/agents/folders` and `/agents/start` pass through to peerlink, with only the known fields.
+
 ## 0.23.1 — 2026-12-01
 
 - The side panel's button is now **＋ Agent / Shell**. Its sheet's switch reads "Claude agent | Shell", and the title and
