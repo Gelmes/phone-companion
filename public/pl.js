@@ -84,6 +84,8 @@ export function createPeerlink({ toast, onBadge, onMachines, go, openFile }) {
 
   function setStatus(s) {
     const id = s.link || LOCAL;
+    // A machine just removed can still send one last status (its connection closing): don't bring it back.
+    if (id !== LOCAL && !links.has(id)) return;
     const was = links.get(id)?.status;
     links.set(id, { ...links.get(id), ...s, link: id });
     if (s.status !== was) onMachines?.();

@@ -423,7 +423,7 @@ function renderDrawer() {
   }
 }
 
-function openDrawer() { drawer.classList.add('open'); drawer.setAttribute('aria-hidden', 'false'); navigator.vibrate?.(6); }
+function openDrawer() { renderDrawer(); drawer.classList.add('open'); drawer.setAttribute('aria-hidden', 'false'); navigator.vibrate?.(6); }
 function closeDrawer() { drawer.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true'); }
 $('#menu').addEventListener('click', openDrawer);
 drawer.addEventListener('click', (e) => { if (e.target === drawer) closeDrawer(); });

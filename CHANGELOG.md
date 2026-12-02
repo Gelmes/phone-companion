@@ -7,6 +7,11 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.22.1 — 2026-12-01
+
+- A removed machine no longer comes back in the drawer: its connection's last status, sent as it closed, is ignored.
+- The drawer redraws each time it opens.
+
 ## 0.22.0 — 2026-12-01
 
 - **Scan QR** beside the address in **Add a machine** (and on a machine's tab when it needs pairing
