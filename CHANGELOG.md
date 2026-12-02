@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.54.0
+
+- Info messages (FYIs) are no longer marked read just by being on screen. They stay in Needs me, under **Info**, until you tap **Dismiss** on the card (or **Dismiss all**), which also clears them from that machine's Inbox (peerlink 0.9.157 keeps Inbox FYIs until dismissed). Every info card has Dismiss, in All too.
+
 ## 0.53.0
 
 - Moving machines off this PC's server (step 5 of retiring the server, first half). The side panel says how many machines still reach the phone only through this PC, and marks them "pair from this phone". Their ⋯ menu has **Pair from this phone**: paste or scan an https invite from that machine's peerlink. Once the phone's own pairing is connected and that machine sends this phone its alerts itself, the old pairing through this PC is removed on its own (or by hand, from the menu). This PC's own connection stays while the server runs.

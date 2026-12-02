@@ -623,3 +623,6 @@ a.ref { color: var(--working); text-decoration: underline dotted; text-underline
 .ws-term.pl-to-move .k { color: var(--accent); }
 .pl-move[hidden], .pl-moved[hidden] { display: none; }
 .pl-move .sheet-actions, .pl-moved .sheet-actions { margin-top: 8px; }
+
+/* Info cards: Dismiss to say you read it */
+.pl-info-btns { display: flex; justify-content: flex-end; }

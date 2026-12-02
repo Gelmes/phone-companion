@@ -255,35 +255,14 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
   }
 
   async function dismiss(m) {
-    try { await api(`messages/${m.id}/dismiss`, {}, 'POST', m.link); messages.set(keyOf(m), { ...m, state: 'dismissed', needs_answer: false }); render(); }
+    navigator.vibrate?.(8);
+    try { await api(`messages/${m.id}/dismiss`, {}, 'POST', m.link); messages.set(keyOf(m), { ...m, state: 'dismissed', needs_answer: false }); render(); badge(); }
     catch (e) { toast(e.message); }
   }
 
-  // Info messages are marked read once they've been on screen for two seconds. In Needs me
-  // they stay put (dimmed) while you are looking; they're stashed when you leave the tab,
-  // switches filter or puts the app away.
-  const kept = new Set();
-  const stash = () => { if (kept.size) { kept.clear(); return true; } return false; };
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && stash()) render(); });
-  const seenTimers = new Map();
-  const io = new IntersectionObserver((entries) => {
-    for (const e of entries) {
-      const k = e.target.dataset.id;
-      if (e.isIntersecting && !root.hidden) {
-        if (!seenTimers.has(k)) seenTimers.set(k, setTimeout(() => markRead(k), 2000));
-      } else { clearTimeout(seenTimers.get(k)); seenTimers.delete(k); }
-    }
-  }, { threshold: 0.6 });
-
-  async function markRead(k) {
-    seenTimers.delete(k);
-    const m = messages.get(k);
-    if (!m || m.state !== 'unread') return;
-    messages.set(k, { ...m, state: 'read', read: true });
-    if (filter === 'needs') kept.add(k);   // stays in "New info" until you leave the tab
-    badge();
-    try { await api(`messages/${m.id}/read`, {}, 'POST', m.link); } catch {}
-  }
+  // Info (FYIs) is never marked read by being on screen: it stays in Needs me until you Dismiss it (peerlink 0.9.157
+  // keeps Inbox FYIs until dismissed too). Nothing to stash any more; kept for the callers.
+  const stash = () => false;
 
   // ---------- rendering ----------
   // Per machine: { id: { waiting, unread } }, for its tab.
@@ -490,7 +469,13 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
       $('.allow', btns).onclick = () => act({ kind: 'task', id: m.task, action: 'done' }, 'Marked done', m.link);
       el.appendChild(btns);
     }
-    if (m.state === 'unread') io.observe(el);
+    // Info: Dismiss says you read it (it leaves Needs me and the Inbox).
+    if (!needs && m.state !== 'dismissed' && m.state !== 'answered' && m.kind !== 'task') {
+      const btns = document.createElement('div'); btns.className = 'buttons pl-info-btns';
+      btns.innerHTML = '<button type="button" class="chip dismiss">Dismiss</button>';
+      $('.dismiss', btns).onclick = (e) => { e.stopPropagation(); dismiss(m); };
+      el.appendChild(btns);
+    }
     return el;
   }
 
@@ -505,7 +490,6 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
     if (!force && document.activeElement?.tagName === 'TEXTAREA' && list.contains(document.activeElement)) { deferred = true; return; }
     // Keep a half-typed reply across re-renders.
     const drafts = new Map([...list.querySelectorAll('.pl-card[data-id]')].map((c) => [c.dataset.id, $('textarea', c)?.value]).filter(([, v]) => v));
-    io.disconnect();
     list.replaceChildren();
     // This machine isn't connected: its pairing or status screen.
     if (!isActive(sel)) { list.appendChild(statusView(links.has(sel) ? sel : LOCAL)); return; }
@@ -542,8 +526,7 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
       .filter((m) => m.state !== 'dismissed')
       .filter((m) => filter === 'all' || m.needs_answer);
     // Needs me also lists unread info, in its own section, so it can't go unseen.
-    const fresh = filter === 'needs' ? all.filter((m) => !m.needs_answer && m.state !== 'dismissed' && (m.state === 'unread' || kept.has(keyOf(m)))).sort((a, b) => b.ts - a.ts) : [];
-    const freshUnread = fresh.filter((m) => m.state === 'unread');
+    const fresh = filter === 'needs' ? all.filter((m) => !m.needs_answer && m.state === 'unread').sort((a, b) => b.ts - a.ts) : [];
     if (!feed.length && !fresh.length && !box.some((i) => i.kind !== 'question')) {
       const p = document.createElement('p'); p.className = 'empty';
       p.textContent = filter === 'needs' ? 'Nothing waiting on you.' : 'No messages yet.';
@@ -557,12 +540,9 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
     }
     if (fresh.length) {
       const head = document.createElement('div'); head.className = 'pl-newhead';
-      head.innerHTML = '<span class="ws-name"></span><button type="button" class="chip">Mark all read</button>';
-      $('.ws-name', head).textContent = freshUnread.length ? `New info (${freshUnread.length})` : 'New info';
-      // With everything already read, the button clears the section instead.
-      const hb = $('button', head);
-      if (!freshUnread.length) hb.textContent = 'Clear';
-      hb.onclick = () => { stash(); markAllRead(freshUnread); };
+      head.innerHTML = '<span class="ws-name"></span><button type="button" class="chip">Dismiss all</button>';
+      $('.ws-name', head).textContent = `Info (${fresh.length})`;
+      $('button', head).onclick = () => dismissAll(fresh);
       list.appendChild(head);
       for (const m of fresh) list.appendChild(messageCard(m));
     }
@@ -574,6 +554,12 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
     }
   }
 
+  async function dismissAll(ms) {
+    navigator.vibrate?.(8);
+    for (const m of ms) messages.set(keyOf(m), { ...m, state: 'dismissed' });
+    render(true); badge();
+    await Promise.all(ms.map((m) => api(`messages/${m.id}/dismiss`, {}, 'POST', m.link).catch(() => {})));
+  }
   async function markAllRead(ms) {
     navigator.vibrate?.(8);
     for (const m of ms) messages.set(keyOf(m), { ...m, state: 'read', read: true });
