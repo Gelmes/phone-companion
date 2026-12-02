@@ -112,6 +112,23 @@ Low priority: Moshi users barely mentioned it.
 - [x] File viewer: code, Markdown, images, folders, downloads; read-only, home folder only, secrets deny-listed
 - [x] Opens from chat paths, peerlink paths and attachments, the Changes view (Open + Files tab)
 
+## Phone pairs with each machine (peerlink app API, 2026-12-01 → 2026-12-02)
+Goal: the phone talks to every machine's peerlink daemon itself; this PC's server is only needed to install the app.
+Spec: `docs/peerlink-app-api.md`. peerlink side built by its maintainer (0.9.144–0.9.149), app side 0.28–0.37.
+- [x] Pair from the phone with an https invite (Tailscale serve on that machine); rename, change address, remove (0.28–0.35)
+- [x] One tab per machine, even when paired both ways (from the phone and through this PC) (0.32)
+- [x] Sessions of other machines on the Sessions tab, with state, prompts answered from the card (0.29–0.31)
+- [x] Chat with a session on another machine: transcript, reply, keys, prompts (0.31; peerlink 0.9.146)
+- [x] Replies to agents in a plain terminal (not herdr/tmux) go as peerlink messages (0.37.1)
+- [x] Alerts straight from each machine (its own Web Push, phone's VAPID key) (0.33; peerlink 0.9.147)
+- [x] Live terminals on other machines, watch or drive (0.34; peerlink 0.9.148, setting off by default)
+- [x] Alerts set up at pairing with no second OK (invite grant), Allow also in the web UI, topmost ask (0.37; peerlink 0.9.149)
+- [ ] **Images in other machines' chats** — needs an upload endpoint in peerlink (asked 2026-12-02, t124), then the app's attach button there
+- [ ] Shells list per machine (`GET terminals`) to open plain shells, not only agents
+- [ ] Run without this PC's server: pair This PC from the phone too, phone keeps its own alert key, test with the server stopped
+- [ ] Retire the "through this PC" connections once every machine is paired from the phone
+- [ ] Renfri on peerlink 0.9.149
+
 ## Ideas, not scheduled
 - [x] Start and end agents from the phone and the desk, through herdr-app (0.14.0). Resume (claude --resume) not yet
 - [ ] Notification controls: mute a session, quiet hours, choose what pushes
