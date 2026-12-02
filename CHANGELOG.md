@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.24.3 — 2026-12-01
+
+- Fix: the remote start's wait line names the machine again (0.24.2 dropped it).
+
 ## 0.24.2 — 2026-12-01
 
 - The remote New agent sheet says peerlink *may* ask for Allow: since peerlink 0.9.137 that step is a setting (app_start_asks).

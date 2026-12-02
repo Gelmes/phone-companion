@@ -316,7 +316,7 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
       b.disabled = true; b.textContent = 'Starting…'; err.hidden = true;
       // peerlink asks on that machine's screen before an app starts an agent there.
       const where = machineLabel();
-      const wait = el('p', 'hint-l pl-allow', `If  asks, click Allow on its screen (it waits about a minute).`);
+      const wait = el('p', 'hint-l pl-allow', `If ${where} asks, click Allow on its screen (it waits about a minute).`);
       row.before(wait);
       try {
         const r = await api('agents/start', { dir, name: nm.value, space: into, first_prompt: ta.value });
