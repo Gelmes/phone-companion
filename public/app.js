@@ -264,7 +264,7 @@ function grouped(link, label, items, card, isWorking, needsMe) {
   const count = (list) => ({ total: list.length, working: list.filter(isWorking).length, needs: list.filter(needsMe).length });
   const mk = `m:${link}`;
   const mFolded = folds.has(mk);
-  out.push(foldHead({ label, folded: mFolded, level: 'machine', ...count(items),
+  out.push(foldHead({ label, folded: mFolded, level: 'machine', key: mk, ...count(items),
     onToggle: () => { folds.toggle(mk); redrawSessions(); } }));
   if (mFolded) return out;
   const spaces = new Map();
@@ -274,7 +274,7 @@ function grouped(link, label, items, card, isWorking, needsMe) {
   for (const [space, list] of order) {
     const sk = `s:${link}:${space}`;
     const sFolded = folds.has(sk);
-    out.push(foldHead({ label: space, folded: sFolded, ...count(list),
+    out.push(foldHead({ label: space, folded: sFolded, key: sk, ...count(list),
       onToggle: () => { folds.toggle(sk); redrawSessions(); } }));
     if (!sFolded) for (const x of list) out.push(card(x));
   }
@@ -1015,7 +1015,7 @@ fetch('/api/state').then(async (r) => {
   }
   try { sessionStorage.removeItem('pc.pair'); } catch {}
   showVersion(st);
-  render(st.sessions, { animate: false });
+  render(st.sessions || [], { animate: false });
   setupPush(st.vapidKey);
 }).catch(() => toast('Offline'));
 connect();

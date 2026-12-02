@@ -3,7 +3,7 @@
 import { md, linkPaths } from './md.js';
 import { linkRefs } from './refs.js';
 import { addCodeTools } from './cmds.js';
-import { CHEV } from './fold.js';
+import { CHEV, foldToggle } from './fold.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -360,6 +360,7 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
 
   function spaceHead(space, list, isFolded) {
     const h = el('div', 'pl-space-head');
+    h.dataset.fold = `ag:${space}`;
     const b = el('button', `ws-name pl-space${isFolded ? ' folded' : ''}`);
     b.type = 'button';
     b.setAttribute('aria-expanded', String(!isFolded));
@@ -370,7 +371,7 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
     const chev = el('span', 'chev');
     chev.innerHTML = CHEV;
     b.append(chev, el('span', 'nm', space), cnt);
-    b.onclick = () => toggleFold(space);
+    b.onclick = () => foldToggle(h, isFolded, () => toggleFold(space));
     h.append(b);
     {
       const add = el('button', 'chip pl-space-add', '＋'); add.type = 'button';

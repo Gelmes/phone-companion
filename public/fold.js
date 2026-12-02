@@ -14,10 +14,64 @@ export function foldStore(storageKey) {
   };
 }
 
+// Folding slides: what's under a header grows down into place when it opens, and shrinks up before it closes.
+// The lists are rebuilt on every toggle, so an opening header is found again after the redraw by its key.
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const EASE = 'cubic-bezier(.2,.8,.2,1)';
+// Everything under a header, up to the next header of its level or higher (a machine holds its spaces).
+function bodyOf(head) {
+  const rank = (h) => (h.classList.contains('machine') ? 2 : 1);
+  const out = [];
+  for (let n = head.nextElementSibling; n; n = n.nextElementSibling) {
+    if (n.classList.contains('pl-space-head') && rank(n) >= rank(head)) break;
+    out.push(n);
+  }
+  return out;
+}
+function slide(els, open) {
+  const anims = [];
+  els.forEach((el, i) => {
+    const h = el.offsetHeight;
+    const cs = getComputedStyle(el);
+    const full = { height: `${h}px`, opacity: 1, marginTop: cs.marginTop, marginBottom: cs.marginBottom, transform: 'translateY(0)' };
+    const none = { height: '0px', opacity: 0, marginTop: '0px', marginBottom: '0px', transform: 'translateY(-6px)' };
+    el.style.overflow = 'hidden';
+    const a = el.animate(open ? [none, full] : [full, none], { duration: open ? 220 : 160, delay: open ? Math.min(i, 8) * 18 : 0, easing: EASE, fill: 'backwards' });
+    a.finished.finally(() => { el.style.overflow = ''; });
+    anims.push(a.finished);
+  });
+  return Promise.allSettled(anims);
+}
+let opening = null;
+// After a redraw: slide in what the header just opened shows.
+export function afterFold(root = document) {
+  if (!opening) return;
+  const key = opening; opening = null;
+  const head = [...root.querySelectorAll('.pl-space-head[data-fold]')].find((h) => h.dataset.fold === key);
+  if (!head) return;
+  head.querySelector('.chev')?.animate([{ transform: 'rotate(-90deg)' }, { transform: 'rotate(0deg)' }], { duration: 180, easing: EASE });
+  slide(bodyOf(head), true);
+}
+// A header's toggle: close = shrink first, then redraw; open = redraw, then grow.
+function runToggle(head, folded, onToggle) {
+  if (reduced() || !head.dataset.fold) return onToggle();
+  if (folded) {
+    opening = head.dataset.fold;
+    onToggle();
+    requestAnimationFrame(() => afterFold());
+    return;
+  }
+  const body = bodyOf(head);
+  if (!body.length) return onToggle();
+  head.querySelector('.chev')?.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-90deg)' }], { duration: 160, easing: EASE, fill: 'forwards' });
+  slide(body, false).then(() => onToggle());
+}
+
 // <div class="pl-space-head [level]"><button class="ws-name pl-space">chevron, name, count</button>[extra]</div>
-export function foldHead({ label, folded, onToggle, total, working = 0, needs = 0, level = '', extra = null }) {
+export function foldHead({ label, folded, onToggle, total, working = 0, needs = 0, level = '', extra = null, key = '' }) {
   const h = document.createElement('div');
   h.className = `pl-space-head${level ? ` ${level}` : ''}`;
+  if (key) h.dataset.fold = key;
   const b = document.createElement('button');
   b.type = 'button';
   b.className = `ws-name pl-space${folded ? ' folded' : ''}`;
@@ -30,8 +84,11 @@ export function foldHead({ label, folded, onToggle, total, working = 0, needs = 
   b.append(chev, nm);
   if (needs) { const n = document.createElement('span'); n.className = 'fold-needs'; n.textContent = `${needs} needs you`; b.append(n); }
   b.append(cnt);
-  b.onclick = onToggle;
+  b.onclick = () => runToggle(h, folded, onToggle);
   h.append(b);
   if (extra) h.append(extra);
   return h;
 }
+
+// For headers built elsewhere (the Agents view): the same slide on their toggle.
+export function foldToggle(head, folded, onToggle) { runToggle(head, folded, onToggle); }
