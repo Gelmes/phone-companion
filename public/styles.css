@@ -403,12 +403,16 @@ a.chip { text-decoration: none; }
 @media (min-width: 640px) { .pl-view { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .pl-view > .pl-space, .pl-view > .pl-space-head, .pl-view > .pl-agents-top, .pl-view > .pl-closed-btn, .pl-view > .empty, .pl-view > .pl-path { grid-column: 1 / -1; } }
 .pl-view > .empty { margin-top: 12vh; }
 .pl-space { margin: 8px 4px 0; }
-.remote-head { margin: 14px 4px 6px; }
 .remote-list:empty { display: none; }
-.remote-list { margin-top: 4px; }
-.remote-list > .remote-head, .remote-list > .pl-path { grid-column: 1 / -1; }
+.remote-list { margin-top: 10px; }
+.list > .pl-space-head, .list > .pl-path { grid-column: 1 / -1; }
+/* A machine's header sits above its spaces: larger, with a rule under it. */
+.pl-space-head.machine { margin-top: 4px; border-bottom: 1px solid var(--line); }
+.pl-space-head.machine .pl-space { font-size: 13px; color: var(--text); padding: 10px 4px; }
+.pl-space-head.machine .chev { width: 26px; height: 26px; border-radius: 8px; }
+.pl-space-head.machine .chev svg { width: 18px; height: 18px; }
+.fold-needs { flex: none; font-size: 11px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 999px; padding: 2px 8px; }
 .remote-agent { cursor: pointer; }
-.remote-agent .badge.sp { color: var(--muted); }
 .pl-space-head { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .pl-space-head .pl-space { flex: 1; min-width: 0; margin: 0; display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 8px 4px; font: inherit; font-size: 12px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--text-2); text-align: left; cursor: pointer; }
 .pl-space .chev { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: color-mix(in srgb, var(--text-2) 10%, transparent); color: var(--text-2); transition: transform .18s var(--ease), background .18s var(--ease); }

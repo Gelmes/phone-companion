@@ -3,6 +3,7 @@ import { createChat } from './chat.js';
 import { createPeerlink } from './pl.js';
 import { fillApproval } from './approval.js';
 import { play, soundOn, setSound } from './sound.js';
+import { foldHead, foldStore } from './fold.js';
 
 const $ = (sel) => document.querySelector(sel);
 const listEl = $('#list');
@@ -160,9 +161,7 @@ function render(next, { animate = true } = {}) {
   if (animate) soundsFor(sessions, next);
   sessions = next;
   const apply = () => {
-    const els = next.map(cardFor);
-    els.forEach((el, i) => { if (listEl.children[i] !== el) listEl.insertBefore(el, listEl.children[i] || null); });
-    while (listEl.children.length > els.length) listEl.lastElementChild.remove();
+    listEl.replaceChildren(...grouped('local', 'This PC', next, cardFor, (s) => s.state === 'working', (s) => !!s.approval));
     $('#empty').hidden = next.length > 0;
   };
   const inboxVisible = !$('#inbox').hidden;
@@ -181,6 +180,32 @@ setInterval(() => {
     if (el) el.textContent = ago(s.at);
   }
 }, 30_000);
+
+// ---------- grouping: machine, then space, each foldable ----------
+const folds = foldStore('pc.sessions.folded');
+const spaceName = (x) => (x.space && x.space !== 'default' ? x.space : 'No space');
+function grouped(link, label, items, card, isWorking, needsMe) {
+  const out = [];
+  const count = (list) => ({ total: list.length, working: list.filter(isWorking).length, needs: list.filter(needsMe).length });
+  const mk = `m:${link}`;
+  const mFolded = folds.has(mk);
+  out.push(foldHead({ label, folded: mFolded, level: 'machine', ...count(items),
+    onToggle: () => { folds.toggle(mk); redrawSessions(); } }));
+  if (mFolded) return out;
+  const spaces = new Map();
+  for (const x of items) { const k = spaceName(x); if (!spaces.has(k)) spaces.set(k, []); spaces.get(k).push(x); }
+  // Bigger spaces first; "No space" last.
+  const order = [...spaces].sort((a, b) => (a[0] === 'No space') - (b[0] === 'No space') || b[1].length - a[1].length || a[0].localeCompare(b[0]));
+  for (const [space, list] of order) {
+    const sk = `s:${link}:${space}`;
+    const sFolded = folds.has(sk);
+    out.push(foldHead({ label: space, folded: sFolded, ...count(list),
+      onToggle: () => { folds.toggle(sk); redrawSessions(); } }));
+    if (!sFolded) for (const x of list) out.push(card(x));
+  }
+  return out;
+}
+function redrawSessions() { render(sessions, { animate: false }); drawRemote(); }
 
 // ---------- other machines' agents (Sessions tab) ----------
 // peerlink lists them but can't show their transcript or terminal, so a tap opens the agent in its
@@ -203,33 +228,27 @@ async function loadRemote() {
     drawRemote();
   } finally { remoteBusy = false; }
 }
+function remoteCard(link, a) {
+  const card = document.createElement('article');
+  card.className = 'card pl-agent remote-agent';
+  card.dataset.state = a.busy ? 'working' : 'idle';
+  card.innerHTML = '<div class="row"><span class="dot"></span><strong class="from"></strong><span class="grow"></span><span class="state"><span class="lbl"></span></span></div><p class="pl-sum"></p>';
+  card.querySelector('.from').textContent = a.name;
+  if (a.busy) card.querySelector('.state').insertAdjacentHTML('afterbegin', '<span class="bars"><i></i><i></i><i></i></span>');
+  card.querySelector('.lbl').textContent = a.busy ? 'Working' : 'Idle';
+  const head = a.headline || a.summary;
+  if (head) card.querySelector('.pl-sum').textContent = head; else card.querySelector('.pl-sum').remove();
+  card.addEventListener('click', () => { setTab('pl'); pl.openAgent(link, a.id); drawPlTabs(); });
+  return card;
+}
 function drawRemote() {
   const box = $('#remote-list');
   box.replaceChildren();
   for (const [link, m] of remote) {
-    const h = document.createElement('div');
-    h.className = 'ws-name remote-head';
-    h.textContent = `On ${m.label}`;
-    box.append(h);
-    if (!m.agents.length) { const p = document.createElement('p'); p.className = 'pl-path'; p.textContent = 'No agents running.'; box.append(p); continue; }
     const list = [...m.agents].sort((x, y) => (y.busy - x.busy) || x.name.localeCompare(y.name));
-    for (const a of list) {
-      const card = document.createElement('article');
-      card.className = 'card pl-agent remote-agent';
-      card.dataset.state = a.busy ? 'working' : 'idle';
-      card.innerHTML = '<div class="row"><span class="dot"></span><strong class="from"></strong><span class="badge sp"></span><span class="grow"></span><span class="state"><span class="lbl"></span></span></div><p class="pl-sum"></p>';
-      card.querySelector('.from').textContent = a.name;
-      const sp = card.querySelector('.sp');
-      if (a.space && a.space !== 'default') sp.textContent = a.space; else sp.remove();
-      if (a.busy) card.querySelector('.state').insertAdjacentHTML('afterbegin', '<span class="bars"><i></i><i></i><i></i></span>');
-      card.querySelector('.lbl').textContent = a.busy ? 'Working' : 'Idle';
-      const head = a.headline || a.summary;
-      if (head) card.querySelector('.pl-sum').textContent = head; else card.querySelector('.pl-sum').remove();
-      card.addEventListener('click', () => { setTab('pl'); pl.openAgent(link, a.id); drawPlTabs(); });
-      box.append(card);
-    }
+    box.append(...grouped(link, m.label, list, (a) => remoteCard(link, a), (a) => !!a.busy, () => false));
+    if (!list.length && !folds.has(`m:${link}`)) { const p = document.createElement('p'); p.className = 'pl-path'; p.textContent = 'No agents running.'; box.append(p); }
   }
-  $('#local-head').hidden = remote.size === 0;
 }
 setInterval(() => { if (tab === 'sessions' && document.visibilityState === 'visible') loadRemote(); }, 30_000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && tab === 'sessions') loadRemote(); });

@@ -3,6 +3,7 @@
 import { md, linkPaths } from './md.js';
 import { linkRefs } from './refs.js';
 import { addCodeTools } from './cmds.js';
+import { CHEV } from './fold.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -363,7 +364,7 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
     if (busy) cnt.innerHTML = '<span class="bars"><i></i><i></i><i></i></span>';
     cnt.append(busy ? `${busy} of ${list.length} working` : `${list.length} idle`);
     const chev = el('span', 'chev');
-    chev.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    chev.innerHTML = CHEV;
     b.append(chev, el('span', 'nm', space), cnt);
     b.onclick = () => toggleFold(space);
     h.append(b);

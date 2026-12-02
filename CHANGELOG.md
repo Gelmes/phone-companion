@@ -7,6 +7,14 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.27.0 — 2026-12-01
+
+- Sessions tab: running agents are grouped by machine (This PC, then each other peerlink machine), then by space. Every
+  machine and every space folds on a tap, and the phone remembers which ones are folded. Each header shows how many are
+  working and, for this PC, how many need you, so a folded group still tells you when to look. "No space" comes last.
+- One chevron for every fold (public/fold.js): 16 px stroked, in a 22 px tinted square (26 px for a machine). The Agents
+  view uses the same one.
+
 ## 0.26.0 — 2026-12-01
 
 - The Sessions tab also lists the agents on your other peerlink machines, under "On <machine>" (this PC's sessions get a
