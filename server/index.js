@@ -671,6 +671,11 @@ const server = http.createServer(async (req, res) => {
       push.subscribe(who.device.id, sub);
       return send(res, 200, { ok: true });
     }
+    // The key pair the phone's alerts are signed with, for the phone to hand to machines it pairs itself (each
+    // machine's peerlink then pushes to the same subscription). Paired devices only, like everything under /api.
+    if (url.pathname === '/api/push/vapid' && req.method === 'GET') {
+      return send(res, 200, { publicKey: cfg.vapid.publicKey, privateKey: cfg.vapid.privateKey, subject: cfg.vapid.subject });
+    }
     if (url.pathname === '/api/test-push' && req.method === 'POST') {
       const r = await push.send({ type: 'alert', title: 'phone-companion', body: 'Push works. ✓', tag: 'test' });
       return send(res, 200, r);
@@ -700,6 +705,10 @@ const server = http.createServer(async (req, res) => {
       if (p === 'links' && req.method === 'GET') return send(res, 200, { links: links.infos() });
       if (p === 'links' && req.method === 'POST') {
         try { return send(res, 200, await links.add(await readBody(req))); } catch (e) { return send(res, e.status || 500, { error: e.message }); }
+      }
+      const sp = p.match(/^links\/([\w-]{1,40})\/selfpush$/);
+      if (sp && req.method === 'POST') {
+        try { return send(res, 200, links.setSelfPush(sp[1], !!(await readBody(req)).on)); } catch (e) { return send(res, e.status || 500, { error: e.message }); }
       }
       const mv = p.match(/^links\/([\w-]{1,40})\/url$/);
       if (mv && req.method === 'POST') {

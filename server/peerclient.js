@@ -157,7 +157,7 @@ export function makePeerClient({ push, broadcast: send, link = { id: 'local', la
   // prompts already come through the local hooks.
   const prompted = new Map();   // agent id -> prompt id last pushed
   function promptPush(row) {
-    if (link.id === 'local' || !row?.id) return;
+    if (link.id === 'local' || !row?.id || link.selfPush) return;   // selfPush: that machine pushes to the phone itself
     const pid = row.prompt?.id || '';
     if (!pid || row.gone) { prompted.delete(row.id); return; }
     if (prompted.get(row.id) === pid) return;
@@ -174,6 +174,7 @@ export function makePeerClient({ push, broadcast: send, link = { id: 'local', la
   }
 
   function notify(m) {
+    if (link.selfPush) return;
     const body = String(m.text || '').replace(/\s+/g, ' ').slice(0, 180);
     const opts = (m.options || []).slice(0, 2);   // Android shows at most two notification buttons
     push.send({

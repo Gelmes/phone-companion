@@ -86,7 +86,9 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
       }
       return direct.call(link, 'POST', 'inbox', { kind: 'question', id: body.id, action: 'reply', text: t });
     }
-    return direct.call(link, method, path, body, { timeout: path === 'agents/start' ? 100_000 : path.endsWith('/prompt') ? 30_000 : 15_000 });
+    // agents/start and a new push key wait for an Allow on that machine's screen.
+    const slow = path === 'agents/start' || (path === 'push/key' && method === 'POST');
+    return direct.call(link, method, path, body, { timeout: slow ? 100_000 : path.endsWith('/prompt') ? 30_000 : 15_000 });
   }
 
   async function api(path, body, method = body ? 'POST' : 'GET', link = LOCAL) {

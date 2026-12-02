@@ -81,7 +81,10 @@ self.addEventListener('notificationclick', (e) => {
   }
   n.close();
   // Tapping the notification opens that session's chat.
-  const hash = n.data?.hash || (n.data?.terminal ? `#/s/${n.data.terminal}` : '');
+  const d = n.data || {};
+  const hash = d.hash || (d.terminal ? `#/s/${d.terminal}` : '')
+    // From a machine's own peerlink (0.9.147): the app finds the machine by its host name.
+    || (d.host ? `#/at/${encodeURIComponent(d.host)}/${encodeURIComponent(d.prompt ? d.agent || '-' : '-')}` : '');
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (all) => {
     const win = all.find((c) => new URL(c.url).origin === self.location.origin);
     if (!win) return self.clients.openWindow('/' + hash);

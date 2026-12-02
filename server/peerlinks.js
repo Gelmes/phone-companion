@@ -76,5 +76,17 @@ export function makePeerLinks({ push, broadcast }) {
     return clients.get(id).info();
   }
 
-  return { local, get: (id) => clients.get(id || 'local'), infos, add, remove, setUrl };
+  // The phone found this machine pushing to it itself (peerlink 0.9.147, paired from the phone too): stop ours, or
+  // start again when it stops.
+  function setSelfPush(id, on) {
+    const c = clients.get(id);
+    if (!c || id === 'local') throw Object.assign(new Error('no such machine'), { status: 404 });
+    if (!!c.link.selfPush === !!on) return { ok: true };
+    if (on) c.link.selfPush = true; else delete c.link.selfPush;
+    save(list());
+    console.log(`[pl] machine ${id}: ${on ? 'pushes itself, ours off' : 'our pushes back on'}`);
+    return { ok: true };
+  }
+
+  return { local, get: (id) => clients.get(id || 'local'), infos, add, remove, setUrl, setSelfPush };
 }

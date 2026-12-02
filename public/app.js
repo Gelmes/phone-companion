@@ -56,7 +56,7 @@ const pl = createPeerlink({
   go: (hash) => go(hash),
   openFile: (p, b, l) => openFile(p, b, l),
   onBadge(c) { plCounts = c; drawPlTabs(); },
-  onMachines() { drawPlTabs(); if (drawer.classList.contains('open')) renderDrawer(); setTimeout(loadRemote, 0); },
+  onMachines() { drawPlTabs(); if (drawer.classList.contains('open')) renderDrawer(); setTimeout(loadRemote, 0); setTimeout(directPushAll, 0); },
   // A machine paired straight from this phone: its sessions and messages arrive here, not over the server's SSE.
   onSession: (d) => remoteSession(d),
   onTranscript: (d) => remoteTranscript(d),
@@ -510,6 +510,16 @@ function getDiff() {
 function route() {
   if (location.hash === '#/devices') { history.replaceState(null, '', '#/'); openDevices(); }
   // #/pl (this PC) or #/pl/<machine>: that machine's tab (notifications link here).
+  // #/at/<host>/<agent or ->: tapped alert from a machine's own peerlink. Its chat, else that machine's tab.
+  const at = /^#\/at\/([^/]+)\/([^/]+)$/.exec(location.hash);
+  if (at) {
+    const host = decodeURIComponent(at[1]).toLowerCase(), agent = decodeURIComponent(at[2]);
+    const hostOf = (m) => { try { return new URL(m.url).hostname.toLowerCase().split('.')[0]; } catch { return ''; } };
+    const m = pl.machines().find((x) => x.link !== 'local' && (hostOf(x) === host || String(x.label || '').toLowerCase() === host));
+    history.replaceState(null, '', '#/');
+    if (m && agent !== '-') { go(`#/r/${encodeURIComponent(m.link)}/${encodeURIComponent(agent)}`); return; }
+    if (m) showMachine(m.link);
+  }
   const plm = /^#\/pl(?:\/([^/]+))?$/.exec(location.hash);
   if (plm) { history.replaceState(null, '', '#/'); showMachine(plm[1] ? decodeURIComponent(plm[1]) : 'local'); }
   const next = parseHash();
@@ -872,6 +882,51 @@ function b64ToBytes(b64) {
   return Uint8Array.from(s, (c) => c.charCodeAt(0));
 }
 
+// Machines paired from this phone push to it themselves (peerlink 0.9.147): they sign with the same key pair as
+// this server, so the phone's one subscription works for all. The pair is kept on the phone, so it can be handed
+// to a machine even with the server off. A machine that pushes itself has its server pairing's pushes turned off.
+const pushDone = new Set();
+async function vapidPair() {
+  try { const v = JSON.parse(localStorage.getItem('pc.vapid') || 'null'); if (v?.privateKey) return v; } catch {}
+  try {
+    const r = await fetch('/api/push/vapid');
+    if (!r.ok) return null;
+    const v = await r.json();
+    try { localStorage.setItem('pc.vapid', JSON.stringify(v)); } catch {}
+    return v;
+  } catch { return null; }
+}
+async function directPush(link) {
+  if (Notification.permission !== 'granted' || !('serviceWorker' in navigator)) return;
+  const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+  if (!sub) return;
+  const label = pl.machines({ all: true }).find((m) => m.link === link)?.label || link;
+  const twin = pl.twinOf(link);
+  const selfPush = (on) => { if (twin) fetch(`/api/pl/links/${encodeURIComponent(twin)}/selfpush`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) }).catch(() => {}); };
+  const me = await pl.call(link, 'me');
+  if (!me.push) return;                                      // older peerlink: no pushes of its own
+  if (me.push.sends && me.push.key_ok && me.push.subscribed) { selfPush(true); return; }
+  const k = await pl.call(link, 'push/key');
+  if (!k.can_send) { selfPush(false); return; }               // no `cryptography` there: the server keeps pushing
+  const v = await vapidPair();
+  if (!v) return;
+  if (k.publicKey !== v.publicKey) {
+    toast(`Tap Allow on ${label}’s screen so it can send alerts to this phone`);
+    try { await pl.call(link, 'push/key', v, 'POST'); }
+    catch (e) { toast(e.body?.step_up ? `${label} didn’t allow alerts` : `Alerts from ${label}: ${e.message}`); return; }
+  }
+  const r = await pl.call(link, 'push/subscribe', { subscription: sub.toJSON() }, 'POST');
+  selfPush(!!r.sends);
+  if (r.sends) toast(`${label} now sends alerts to this phone itself`);
+}
+async function directPushAll() {
+  for (const m of pl.machines({ all: true })) {
+    if (!pl.isDirect(m.link) || m.status !== 'active' || pushDone.has(m.link)) continue;
+    pushDone.add(m.link);   // once per app start; a failure tries again next time
+    directPush(m.link).catch((e) => console.warn('[push] direct', m.link, e.message));
+  }
+}
+
 async function setupPush(vapidKey) {
   const btn = $('#push');
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
@@ -891,7 +946,7 @@ async function setupPush(vapidKey) {
   } else if (Notification.permission !== 'denied') {
     btn.hidden = false;
     btn.onclick = async () => {
-      if (await Notification.requestPermission() === 'granted') { await subscribe(); toast('Alerts on'); setupPush(vapidKey); }
+      if (await Notification.requestPermission() === 'granted') { await subscribe(); toast('Alerts on'); setupPush(vapidKey); pushDone.clear(); directPushAll(); }
     };
   }
 }

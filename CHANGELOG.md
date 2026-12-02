@@ -7,6 +7,15 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.33.0 — 2026-12-01
+
+- **Alerts straight from a machine paired from the phone** (peerlink 0.9.147, step 2c): it alerts you with the app
+  closed and this PC's server off. The phone hands that machine the key its alerts are signed with (tap Allow on
+  the machine's screen, once) and its alert subscription; after that the machine pushes its own prompts and
+  questions, and closes them once answered. Tapping one opens that agent's chat. When the machine is also paired
+  through this PC, this PC stops its own alerts for it, so nothing buzzes twice.
+- The phone now keeps a copy of the alert key pair (from this server), to hand to machines when the server is off.
+
 ## 0.32.0 — 2026-12-01
 
 - **One tab per machine.** A machine paired both through this PC and from the phone (same host name, or same
