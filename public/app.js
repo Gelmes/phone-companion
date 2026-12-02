@@ -387,7 +387,8 @@ function openRemoteChat() {
   const row = remote.get(link)?.sessions?.get(id) || { id, name: id };
   chat.openRemote(remoteChat(link, id), row, REMOTE_STATE(row));
 }
-const REMOTE_STATE = (x) => (x.prompt ? 'needs-approval' : x.state === 'waiting' ? 'needs-input' : x.state === 'working' ? 'working' : 'done');
+// your_turn (peerlink 0.9.155): its turn ended with an answer and it waits on you, as This PC's "Your turn".
+const REMOTE_STATE = (x) => (x.prompt ? 'needs-approval' : x.state === 'waiting' || x.state === 'your_turn' ? 'needs-input' : x.state === 'working' ? 'working' : 'done');
 
 // Answers a prompt on another machine; returns a Response (the question form reads it) or null.
 async function answerRemote(link, row, el, body, label) {
@@ -424,8 +425,8 @@ function remoteSessionCard(link, x) {
   statePill(el.querySelector('.state'), REMOTE_STATE(x));
   el.querySelector('.when').textContent = x.last_activity ? ago(x.last_activity * 1000) : '';
   el.querySelector('.meta').textContent = [(x.cwd || '').split(/[\\/]/).pop(), x.place].filter(Boolean).join(' · ');
-  // Its summary (peerlink's headline), where a This PC card shows its last message.
-  el.querySelector('.msg-preview').textContent = x.title || '';
+  // The end of its last answer, as a This PC card shows (peerlink 0.9.155); older ones: its headline.
+  el.querySelector('.msg-preview').textContent = x.last_message || x.title || '';
   if (x.prompt) {
     const a = { ...x.prompt, terminal: null, questions: x.prompt.questions || undefined };
     fillApproval(el.querySelector('.approval'), a, {

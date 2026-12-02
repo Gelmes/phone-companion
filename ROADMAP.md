@@ -131,7 +131,7 @@ Spec: `docs/peerlink-app-api.md`. peerlink side built by its maintainer (0.9.144
 - [x] Run without this PC's server (0.44): starts and runs on the phone's own pairings with the server off, This PC paired both ways shows once, one source of alerts, key kept on the phone. tested by Marco with the server stopped 2026-12-02 (direct pairings, This PC included, kept working)
 - [ ] Retire the "through this PC" connections once every machine is paired from the phone
 - [ ] Renfri on peerlink 0.9.149
-- [ ] Session cards from peerlink match This PC's: last reply, "Your turn", real last activity (peerlink t130)
+- [x] Session cards from peerlink match This PC's: last reply, "Your turn", real last activity (0.47; peerlink 0.9.155)
 
 ## Ideas, not scheduled
 - [x] Start and end agents from the phone and the desk, through herdr-app (0.14.0). Resume (claude --resume) not yet
