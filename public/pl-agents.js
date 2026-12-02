@@ -57,7 +57,11 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
     if (a.leads) row.append(el('span', 'badge lead', 'lead'));
     const ctx = Number(a.context) || 0;
     if (ctx) { const c = el('span', `ctx${ctx >= 80 ? ' hi' : ctx >= 50 ? ' mid' : ''}`, `${ctx}%`); c.title = 'Context window used'; row.append(c); }
-    row.append(el('span', 'when', `${a.busy ? 'working' : 'idle'} ${since(a.busy_since || 0)}`));
+    // Working: three moving bars in the pill (and the card's own animation, from data-state).
+    const st = el('span', 'state');
+    if (a.busy) st.innerHTML = '<span class="bars"><i></i><i></i><i></i></span>';
+    st.append(el('span', 'lbl', a.busy ? 'Working' : 'Idle'));
+    row.append(el('span', 'grow'), st, el('span', 'when', since(a.busy_since || 0)));
     card.append(row);
 
     const head = a.headline || a.summary;
@@ -355,7 +359,10 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
     b.type = 'button';
     b.setAttribute('aria-expanded', String(!isFolded));
     const busy = list.filter((a) => a.busy).length;
-    b.append(el('span', 'chev', '▾'), el('span', 'nm', space), el('span', 'cnt', busy ? `${list.length} · ${busy} working` : String(list.length)));
+    const cnt = el('span', `cnt${busy ? ' busy' : ''}`);
+    if (busy) cnt.innerHTML = '<span class="bars"><i></i><i></i><i></i></span>';
+    cnt.append(busy ? `${busy} of ${list.length} working` : `${list.length} idle`);
+    b.append(el('span', 'chev', '▾'), el('span', 'nm', space), cnt);
     b.onclick = () => toggleFold(space);
     h.append(b);
     {

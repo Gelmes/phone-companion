@@ -55,7 +55,10 @@ fetch('/api/state').then((r) => r.json()).then((s) => { sessions = s.sessions ||
 // ---------- toast ----------
 let toastTimer;
 function toast(text) {
-  const t = $('#toast'); t.textContent = text; t.classList.add('show');
+  const t = $('#toast'); t.textContent = text;
+  try { t.hidePopover(); } catch {}
+  try { t.showPopover(); } catch {}
+  t.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
 }
 

@@ -7,6 +7,27 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.25.0 — 2026-12-01
+
+A new look for the whole app. Nothing moved on the server.
+
+- **Colours with one meaning each**: coral = needs you, blue = an agent is working, green = done or connected,
+  red = destructive or unreachable. Deeper background, softer borders, more room inside cards and between them.
+- **Working agents move**: a ripple on the dot, three moving bars, and a light sweeping across the top of the card
+  (sessions, Peerlink agents, the side panel, the chat header). An open chat shows three dots while the agent works.
+  Cards that need you glow slowly in coral. Done and idle stay still. All of it stops with "reduce motion".
+- **Session cards** name their state in a pill: Working, Needs you, Your turn, Done. The branch moved to the second line.
+- **Side panel** rebuilt in three fixed parts: the app name and one big **New agent or shell** button on top, the
+  machines and sessions scrolling in the middle, and Devices, Usage, Sound and Desk as a dock pinned to the bottom
+  (they used to trail off the end of the list). The version sits under the dock. A session that needs you is coral there.
+- **Peerlink**: the filter row is a row of pills with counts; message cards are tinted by kind (needs you, new, read);
+  answer options are big buttons; agent cards have a full-width action row and a context-used chip; space headers say
+  "2 of 3 working". Pairing and "can't reach" screens are cards.
+- **Sheets** rise from the bottom with a grab handle and a blurred backdrop; their main button is filled. Usage and a
+  task's record keep their buttons in view while the content scrolls.
+- **Toasts** are a pill that now shows above an open sheet too (it was hidden under it).
+- Fix: the Peerlink filter row's own styles lost to the drawer's segmented control (a stylesheet order mix-up).
+
 ## 0.24.6 — 2026-12-01
 
 - The remote New agent sheet reads app_start_asks (peerlink 0.9.139+) and only shows the Allow step when that machine asks for it.

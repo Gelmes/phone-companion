@@ -24,6 +24,9 @@ let toastTimer;
 function toast(text) {
   const el = $('#toast');
   el.textContent = text;
+  // A popover, re-shown each time: that puts it above any sheet opened since the last toast.
+  try { el.hidePopover(); } catch {}
+  try { el.showPopover(); } catch {}
   el.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
@@ -104,6 +107,17 @@ function ago(ms) {
   return `${Math.floor(s / 86400)}d`;
 }
 
+// The pill that names a session's state. Working gets three moving bars; it is rebuilt only when
+// the state changes, so a list update doesn't restart the animation.
+const STATE_LABEL = { working: 'Working', 'needs-approval': 'Needs you', 'needs-input': 'Your turn', done: 'Done' };
+function statePill(el, state) {
+  if (el.dataset.s === state) return;
+  el.dataset.s = state || '';
+  el.replaceChildren();
+  if (state === 'working') el.innerHTML = '<span class="bars"><i></i><i></i><i></i></span>';
+  if (STATE_LABEL[state]) el.append(STATE_LABEL[state]);
+}
+
 function cardFor(s) {
   let el = listEl.querySelector(`[data-terminal="${CSS.escape(s.terminal)}"]`);
   if (!el) {
@@ -124,6 +138,7 @@ function cardFor(s) {
   sp.textContent = s.space ? `${s.lead ? '★ ' : ''}${s.space}` : '';
   sp.hidden = !s.space;
   el.querySelector('.branch').textContent = s.branch ? `⎇ ${s.branch}` : '';
+  statePill(el.querySelector('.state'), s.state);
   el.querySelector('.when').textContent = ago(s.at);
   el.querySelector('.meta').textContent = [s.name && s.folder, s.where, s.title].filter(Boolean).join(' · ');
   el.querySelector('.msg-preview').textContent = s.lastMessage || '';
@@ -292,7 +307,7 @@ $('#chat-more').addEventListener('click', agentMenuFor);
 $('#term-more').addEventListener('click', agentMenuFor);
 // Sound effects on/off (shared with the desk and its panes).
 const soundBtn = $('#sound-toggle');
-const drawSound = () => { const on = soundOn(); soundBtn.textContent = on ? '🔊 Sound' : '🔇 Sound'; soundBtn.classList.toggle('on', on); soundBtn.title = on ? 'Sound effects are on: tap to mute' : 'Sound effects are off: tap to turn on'; };
+const drawSound = () => { const on = soundOn(); soundBtn.querySelector('.lbl').textContent = on ? 'Sound' : 'Muted'; soundBtn.classList.toggle('on', on); soundBtn.setAttribute('aria-pressed', String(on)); soundBtn.title = on ? 'Sound effects are on: tap to mute' : 'Sound effects are off: tap to turn on'; };
 soundBtn.addEventListener('click', () => { setSound(!soundOn()); drawSound(); toast(soundOn() ? 'Sound effects on' : 'Sound effects off'); });
 window.addEventListener('storage', (e) => { if (e.key === 'pc.sound') drawSound(); });
 drawSound();
@@ -333,8 +348,8 @@ function bySpace(list) {
 }
 
 const GROUP_HINT = {
-  herdr: 'Grouped as the herdr window shows them: workspace, then tab. "Headless" = running in hc but not open in any herdr pane (e.g. agents peerlink started).',
-  space: 'Grouped by peerlink space.',
+  herdr: 'As the herdr window shows them: workspace, then tab. “Headless” runs in hc with no herdr pane.',
+  space: 'By peerlink space.',
 };
 
 function renderDrawer() {
@@ -351,7 +366,7 @@ function renderDrawer() {
   // Peerlink machines: each opens its own tab; new ones are added here.
   const ms = document.createElement('div');
   ms.className = 'ws pl-drawer';
-  ms.innerHTML = '<div class="ws-name">Peerlink machines</div>';
+  ms.innerHTML = '<div class="ws-name">Machines</div>';
   const STATUS = { active: 'connected', pending: 'waiting for approval', unpaired: 'not paired', down: 'can’t reach', off: 'switched off', checking: 'checking…' };
   for (const m of pl.machines()) {
     const b = document.createElement('button');
@@ -393,6 +408,7 @@ function renderDrawer() {
         const k = b.querySelector('.k');
         k.textContent = groupBy === 'space' ? (t.place || 'headless') : (t.space ? `${t.kind} · ${t.space}` : t.kind);
         k.classList.toggle('claude', t.kind === 'claude');
+        if (t.state === 'working') k.insertAdjacentHTML('beforebegin', '<span class="bars" title="Working"><i></i><i></i><i></i></span>');
         // The same conversation open twice (peerlink's roster): a badge that closes the extra one.
         if (t.dups?.length) {
           const d = document.createElement('span');
@@ -426,6 +442,7 @@ function renderDrawer() {
 function openDrawer() { fetch('/api/workspaces').catch(() => {}); renderDrawer(); drawer.classList.add('open'); drawer.setAttribute('aria-hidden', 'false'); navigator.vibrate?.(6); }
 function closeDrawer() { drawer.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true'); }
 $('#menu').addEventListener('click', openDrawer);
+$('#drawer-close').addEventListener('click', closeDrawer);
 drawer.addEventListener('click', (e) => { if (e.target === drawer) closeDrawer(); });
 
 // Edge swipe from the left opens it (inbox and chat; the terminal keeps its own gestures).

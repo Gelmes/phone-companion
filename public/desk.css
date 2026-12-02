@@ -31,10 +31,10 @@ body.desk { display: flex; flex-direction: column; }
 }
 .desk-side[hidden] { display: none; }
 .desk-side .ws-name { padding: 10px 12px 4px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-.side-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 12px; cursor: pointer; }
+.side-row { display: flex; align-items: center; gap: 9px; padding: 6px 8px 6px 14px; cursor: pointer; }
 .side-row:hover { background: var(--surface-2); }
 .side-row.shown .n { color: var(--accent); }
-.side-row .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.side-row .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--line-2); }
 .side-row[data-state="working"] .dot { background: var(--working); }
 .side-row[data-state="done"] .dot { background: var(--ok); }
 .side-row[data-state="needs"] .dot { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
@@ -77,14 +77,16 @@ body.desk { display: flex; flex-direction: column; }
 .picker p { margin: 0 0 10px; color: var(--muted); font-size: 12.5px; }
 .picker .side-row { border-radius: 8px; }
 
+.desk-palette::before, .desk-help::before { display: none; }
+.desk-palette[open], .desk-help[open] { animation-name: sheet-in-top; }
 .desk-palette[open] { margin: 10vh auto auto; width: min(620px, calc(100vw - 24px)); padding: 10px; display: flex; flex-direction: column; max-height: 70vh; }
-.pal-q { width: 100%; font: 15px system-ui; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.pal-q { font-size: 15px; }
 .pal-list { overflow-y: auto; margin-top: 8px; }
 .pal-item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; cursor: pointer; font-size: 14px; }
 .pal-item.sel, .pal-item:hover { background: var(--surface-2); }
 .pal-item .k { margin-left: auto; color: var(--muted); font: 12px ui-monospace, monospace; }
 .pal-item .s { color: var(--muted); font-size: 12px; }
-.desk-help[open] { margin: 8vh auto auto; width: min(560px, calc(100vw - 24px)); }
+.desk-help[open] { margin: 8vh auto auto; width: min(560px, calc(100vw - 24px)); padding-top: 18px; }
 .help-list { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 13.5px; max-height: 60vh; overflow-y: auto; }
 .help-list kbd { font: 12px ui-monospace, monospace; background: var(--surface-2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; white-space: nowrap; }
 .side-top { display: flex; gap: 6px; padding: 4px 10px 6px; flex-wrap: wrap; }
