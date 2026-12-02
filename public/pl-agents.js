@@ -3,7 +3,7 @@
 import { md, linkPaths } from './md.js';
 import { linkRefs } from './refs.js';
 import { addCodeTools } from './cmds.js';
-import { CHEV, foldToggle } from './fold.js';
+import { CHEV, foldToggle, slideBlock } from './fold.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -103,19 +103,21 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
       card.append(chips);
     }
 
-    if (open.has(a.id)) {
+    // Tapped open: role, folder, threads, then Chat and Edit, in one block that slides in and out.
+    const exp = open.has(a.id) ? el('div', 'pl-exp') : null;
+    if (exp) {
       const more = el('div', 'pl-more');
       if (a.role) more.append(el('p', 'pl-role', a.role));
       more.append(el('p', 'pl-path', [a.cwd, a.branch && `[${a.branch}]`].filter(Boolean).join(' ')));
       const owes = a.threads?.owes?.length || 0, waiting = a.threads?.waiting?.length || 0;
       if (owes || waiting) more.append(el('p', 'pl-path', `owes ${owes} repl${owes === 1 ? 'y' : 'ies'} · waiting on ${waiting}`));
-      card.append(more);
+      exp.append(more);
     }
 
     // Expanded only (tap the card): Chat and Edit. This PC: its hc terminal's chat. Another machine: the chat
     // through its peerlink, by agent id (#/r/...). An agent seen here only through a link to a third machine
     // (a.remote) has no chat from this one, so it keeps Message.
-    if (open.has(a.id)) {
+    if (exp) {
       const acts = el('div', 'pl-acts');
       const chatTo = a.terminal ? `#/s/${a.terminal}`
         : !local() && !a.remote && (a.agent || a.id) ? `#/r/${encodeURIComponent(machine())}/${encodeURIComponent(a.agent || a.id)}` : null;
@@ -133,14 +135,25 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
         ed.onclick = (e) => { e.stopPropagation(); editMenu(a); };
         acts.append(ed);
       }
-      card.append(acts);
+      exp.append(acts);
+      if (composeFor === a.id) exp.append(composeBox(a));
+      card.append(exp);
     }
 
-    if (composeFor === a.id) card.append(composeBox(a));
-    card.onclick = (e) => {
+    card.dataset.agent = a.id;
+    card.onclick = async (e) => {
       if (e.target.closest('button, textarea, form')) return;
-      open.has(a.id) ? open.delete(a.id) : open.add(a.id);
-      rerender(true);
+      if (open.has(a.id)) {
+        await slideBlock(card.querySelector('.pl-exp'), false);
+        open.delete(a.id);
+        rerender(true);
+      } else {
+        open.add(a.id);
+        rerender(true);
+        // The list was rebuilt: find this card again and grow its details in.
+        const again = document.querySelector(`.pl-agent[data-agent="${CSS.escape(a.id)}"] .pl-exp`);
+        slideBlock(again, true);
+      }
     };
     return card;
   }

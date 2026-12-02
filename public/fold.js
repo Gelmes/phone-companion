@@ -42,6 +42,11 @@ function slide(els, open) {
   });
   return Promise.allSettled(anims);
 }
+// One block (an agent card's details): grow it in, or shrink it out; resolves when done (at once with reduced motion).
+export function slideBlock(el, open) {
+  if (!el || reduced()) return Promise.resolve();
+  return slide([el], open);
+}
 let opening = null;
 // After a redraw: slide in what the header just opened shows.
 export function afterFold(root = document) {

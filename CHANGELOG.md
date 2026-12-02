@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.47.1
+
+- Agent cards open smoothly: tapping one slides its details (role, folder, Chat and Edit) down into place, and tapping again slides them back up, like the space headers. No animation with reduced motion on.
+
 ## 0.47.0
 
 - Session cards from machines paired from the phone match This PC's (peerlink 0.9.155): the text is the end of the agent's last answer, not its short headline, and an agent that answered and waits on you shows **Your turn**, not Done. Their times come from peerlink's real last activity. Older peerlinks, and agents not yet reloaded to 0.9.155, show as before.
