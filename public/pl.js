@@ -56,7 +56,7 @@ export function createPeerlink({ toast, onBadge, onMachines, go, openFile }) {
   }
 
   // Agents and Tasks talk to the machine picked above them.
-  const views = createPlAgents({ api: (p, b, m) => api(p, b, m, sel), toast, go, rerender: (force) => render(force), openFile });
+  const views = createPlAgents({ api: (p, b, m) => api(p, b, m, sel), machine: () => sel, local: () => sel === LOCAL, toast, go, rerender: (force) => render(force), openFile });
 
   // Agents and tasks change without inbox events: refresh them every 10 s while on screen.
   setInterval(async () => {

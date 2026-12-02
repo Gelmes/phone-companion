@@ -18,11 +18,11 @@ function sheet(cls) {
 }
 
 // "New agent": pick a folder, Claude or a shell, an optional first message, and where it goes.
-export function openStartSheet({ toast, onStarted, places = true } = {}) {
+export function openStartSheet({ toast, onStarted, places = true, kinds = true, title = 'New agent' } = {}) {
   const d = sheet('ag-start');
   d.innerHTML = `
-    <h2>New agent</h2>
-    <div class="ag-kind seg"><button type="button" data-k="claude" class="on">Claude</button><button type="button" data-k="shell">Shell</button></div>
+    <h2></h2>
+    <div class="ag-kind seg" ${kinds ? '' : 'hidden'}><button type="button" data-k="claude" class="on">Claude</button><button type="button" data-k="shell">Shell</button></div>
     <input type="search" class="ag-q" placeholder="Folder: type to filter, or a full path" autocomplete="off">
     <div class="ag-folders"></div>
     <textarea class="ag-task" rows="2" placeholder="First message (optional)"></textarea>
@@ -32,6 +32,7 @@ export function openStartSheet({ toast, onStarted, places = true } = {}) {
     <p class="hint-l ag-note">Starts in the herdr window on the PC, so it has a tab there too. Without the herdr window open, it runs in hc only.</p>
     <div class="sheet-actions"><button type="button" class="chip cancel">Cancel</button><button type="button" class="chip go" disabled>Start</button></div>`;
   const $ = (s) => d.querySelector(s);
+  $('h2').textContent = title;
   let kind = 'claude', place = 'tab', folder = null, list = [];
   const segPick = (sel, attr, set) => d.querySelectorAll(`${sel} button`).forEach((b) => b.addEventListener('click', () => {
     d.querySelectorAll(`${sel} button`).forEach((x) => x.classList.toggle('on', x === b)); set(b.dataset[attr]);

@@ -7,6 +7,13 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.23.0 — 2026-12-01
+
+- Agents page: each space folds and unfolds by tapping its name, so you can keep only the spaces you care about open.
+  The header shows how many agents it has and how many are working. Folded spaces are remembered per machine on the phone.
+- **＋ New agent** at the top of the Agents page (this PC only): pick a folder and an optional first message; it starts
+  in a new herdr tab. The **＋** on a space's header does the same and moves the agent into that space once it joins peerlink.
+
 ## 0.22.1 — 2026-12-01
 
 - A removed machine no longer comes back in the drawer: its connection's last status, sent as it closed, is ignored.

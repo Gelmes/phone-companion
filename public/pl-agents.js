@@ -16,7 +16,7 @@ function since(sec) {
   return `${Math.floor(s / 86400)}d`;
 }
 
-export function createPlAgents({ api, toast, go, rerender, openFile }) {
+export function createPlAgents({ api, machine = () => 'local', local = () => true, toast, go, rerender, openFile }) {
   let peers = null;           // null = not loaded yet
   let tasks = null;
   let showClosed = false;
@@ -242,15 +242,86 @@ export function createPlAgents({ api, toast, go, rerender, openFile }) {
     return form;
   }
 
+  // Folded spaces, kept per machine on this phone: tap a space's name to fold or unfold it.
+  const foldKey = () => `pc.pl.folded.${machine()}`;
+  const folded = () => { try { return new Set(JSON.parse(localStorage.getItem(foldKey()) || '[]')); } catch { return new Set(); } };
+  function toggleFold(space) {
+    const f = folded();
+    if (f.has(space)) f.delete(space); else f.add(space);
+    try { localStorage.setItem(foldKey(), JSON.stringify([...f])); } catch {}
+    rerender(true);
+  }
+
+  // A new agent, started in the herdr window on this PC. With a space, it is moved there once it
+  // joins peerlink (it starts in its folder's space).
+  const moving = new Map();   // terminal -> space, until the agent shows up
+  async function newAgent(space) {
+    const { openStartSheet } = await import('./agents.js');
+    const into = space && space !== 'default' ? space : '';
+    openStartSheet({
+      toast, places: false, kinds: false,
+      title: into ? `New agent in ${into}` : 'New agent',
+      onStarted: (terminal, kind) => {
+        if (kind !== 'claude') return;
+        if (into) { moving.set(terminal, into); rerender(true); watchJoin(terminal); }
+        else setTimeout(() => { peers = null; rerender(true); }, 5000);
+      },
+    });
+  }
+  async function watchJoin(terminal) {
+    const until = Date.now() + 120_000;
+    while (moving.has(terminal) && Date.now() < until) {
+      await new Promise((r) => setTimeout(r, 3000));
+      await loadPeers();
+      const a = peers?.find((x) => x.terminal === terminal);
+      if (!a) continue;
+      const to = moving.get(terminal);
+      moving.delete(terminal);
+      if (a.space === to) { rerender(true); return; }
+      await edit(`agents/${enc(a.id)}/space`, { space: to }, `${a.name} joined ${to}`);
+      return;
+    }
+    if (moving.delete(terminal)) toast('The new agent hasn’t joined peerlink yet; move it to its space from Edit');
+    rerender(true);
+  }
+
+  function spaceHead(space, list, isFolded) {
+    const h = el('div', 'pl-space-head');
+    const b = el('button', `ws-name pl-space${isFolded ? ' folded' : ''}`);
+    b.type = 'button';
+    b.setAttribute('aria-expanded', String(!isFolded));
+    const busy = list.filter((a) => a.busy).length;
+    b.append(el('span', 'chev', '▾'), el('span', 'nm', space), el('span', 'cnt', busy ? `${list.length} · ${busy} working` : String(list.length)));
+    b.onclick = () => toggleFold(space);
+    h.append(b);
+    if (local()) {
+      const add = el('button', 'chip pl-space-add', '＋'); add.type = 'button';
+      add.title = `New agent in ${space}`; add.setAttribute('aria-label', add.title);
+      add.onclick = () => newAgent(space);
+      h.append(add);
+    }
+    return h;
+  }
+
   function agentsView() {
     const box = el('div', 'pl-view');
+    if (local()) {
+      const top = el('div', 'pl-agents-top');
+      const nb = el('button', 'chip pl-new-agent', '＋ New agent'); nb.type = 'button';
+      nb.onclick = () => newAgent('');
+      top.append(nb);
+      if (moving.size) top.append(el('span', 'pl-path', `Starting ${moving.size}, joining its space…`));
+      box.append(top);
+    }
     if (!peers) { box.append(el('p', 'empty', 'Loading agents…')); loadPeers().then(() => rerender()); return box; }
     if (!peers.length) { box.append(el('p', 'empty', 'No agents running.')); return box; }
-    // Group by space; the lead first, then busy agents, then by name.
+    // Group by space; the lead first, then busy agents, then by name. A folded space shows only its header.
     const spaces = new Map();
     for (const a of peers) { const k = a.space || 'default'; if (!spaces.has(k)) spaces.set(k, []); spaces.get(k).push(a); }
+    const f = folded();
     for (const [space, list] of [...spaces].sort((x, y) => y[1].length - x[1].length)) {
-      box.append(el('div', 'ws-name pl-space', space));
+      box.append(spaceHead(space, list, f.has(space)));
+      if (f.has(space)) continue;
       list.sort((x, y) => (!!y.leads - !!x.leads) || (y.busy - x.busy) || x.name.localeCompare(y.name));
       for (const a of list) box.append(agentCard(a));
     }
