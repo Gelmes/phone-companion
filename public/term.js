@@ -51,6 +51,9 @@ export function createTerm({ toast }) {
   const dpad = $('#dpad');
 
   let address = null;
+  // A terminal on another machine (peerlink 0.9.148): { label, url(mode, cols, rows) -> Promise<ws url> }.
+  let remote = null;
+  let fatal = false;   // refused for good (setting off, gone): don't keep reconnecting
   let ws = null;
   let wantOpen = false;
   let retry = 0;
@@ -102,12 +105,31 @@ export function createTerm({ toast }) {
 
   function setStatus(text) { status.textContent = text || ''; status.hidden = !text; }
 
-  function connect() {
+  async function connect() {
     if (!address || !wantOpen) return;
     fit.fit();
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const mode = store.get('pc.term.observe', false) ? '&mode=observe' : '';
-    const sock = new WebSocket(`${proto}://${location.host}/api/term/${address}?cols=${term.cols}&rows=${term.rows}${mode}`);
+    const observe = store.get('pc.term.observe', false);
+    const mode = observe ? '&mode=observe' : '';
+    let url = `${proto}://${location.host}/api/term/${address}?cols=${term.cols}&rows=${term.rows}${mode}`;
+    if (remote) {
+      const mine = remote;
+      setStatus(retry ? 'Reconnecting…' : 'Attaching…');
+      try { url = await mine.url(observe ? 'observe' : 'drive', term.cols, term.rows); }
+      catch (e) {
+        if (remote !== mine || !wantOpen) return;
+        const why = e.body?.setting ? `Live terminals are off on ${mine.label}: turn on “Live terminals for apps” in its peerlink Settings`
+          : e.status === 404 ? `${mine.label}’s peerlink has no live terminals yet (needs 0.9.148)`
+          : e.body?.state === 'gone' ? 'This session has ended'
+          : e.body?.state === 'no-terminal' ? `It has no terminal on ${mine.label}`
+          : e.status === 403 ? `Typing needs the "drive" permission on ${mine.label} (or turn on Watch only)` : null;
+        if (why) { setStatus(why); return; }
+        retry++; setStatus(`Can’t reach ${mine.label}. Retrying…`); setTimeout(connect, Math.min(8000, 800 * retry));
+        return;
+      }
+      if (remote !== mine || !wantOpen || ws) return;
+    }
+    const sock = new WebSocket(url);
     sock.binaryType = 'arraybuffer';
     ws = sock;
     setStatus(retry ? 'Reconnecting…' : 'Attaching…');
@@ -115,9 +137,9 @@ export function createTerm({ toast }) {
     sock.onmessage = (e) => {
       if (typeof e.data === 'string') {
         const msg = JSON.parse(e.data);
-        if (msg.t === 'ready') { retry = 0; setStatus(''); view.dataset.observe = msg.observe ? '1' : ''; }
+        if (msg.t === 'ready') { retry = 0; setStatus(''); view.dataset.observe = msg.observe || msg.mode === 'observe' ? '1' : ''; }
         if (msg.t === 'exit') setStatus('Detached');
-        if (msg.t === 'error') toast(msg.message);
+        if (msg.t === 'error') { if (msg.fatal) { fatal = true; setStatus(msg.message); } else toast(msg.message); }
         return;
       }
       // Each attach replays hc's own history; start clean so nothing doubles up.
@@ -127,7 +149,7 @@ export function createTerm({ toast }) {
     sock.onclose = () => {
       if (ws !== sock) return;
       ws = null;
-      if (!wantOpen) return;
+      if (!wantOpen || fatal) return;
       retry++;
       setStatus('Reconnecting…');
       setTimeout(connect, Math.min(4000, 400 * retry));
@@ -293,7 +315,7 @@ export function createTerm({ toast }) {
       $('#observe-toggle', sheet).checked = store.get('pc.term.observe', false);
     };
     $('.reset', sheet).onclick = () => { store.set('pc.term.bar', DEFAULT_BAR); draw(); renderBar(); };
-    $('#observe-toggle', sheet).onchange = (e) => { store.set('pc.term.observe', e.target.checked); disconnect(); retry = 0; connect(); };
+    $('#observe-toggle', sheet).onchange = (e) => { store.set('pc.term.observe', e.target.checked); disconnect(); retry = 0; fatal = false; connect(); };
     draw();
     sheet.showModal();
   }
@@ -495,9 +517,11 @@ export function createTerm({ toast }) {
   dpad.hidden = !store.get('pc.term.dpad', false);
 
   return {
-    open(addr, label) {
+    open(addr, label, src = null) {
       $('#term-title').textContent = label || addr;
       if (address !== addr) { disconnect(); term.reset(); address = addr; retry = 0; }
+      remote = src; fatal = false;
+      $('#term-more').hidden = !!src;   // the herdr menu is this PC's
       wantOpen = true;
       // Wait for layout (the view was just un-hidden), then measure, fit and attach.
       requestAnimationFrame(() => requestAnimationFrame(() => {

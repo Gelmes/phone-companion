@@ -801,7 +801,7 @@ const server = http.createServer(async (req, res) => {
 process.on('unhandledRejection', (e) => console.error('[unhandled]', e));
 sessions.start();
 usage.scan().catch((e) => console.warn('[usage] scan failed', e.message));
-attachTerminals(server, { auth, sessions });
+attachTerminals(server, { auth, sessions, links });
 server.listen(cfg.port, '127.0.0.1', () => {
   console.log(`phone-companion on http://127.0.0.1:${cfg.port}  (state: ${STATE_DIR})`);
 });

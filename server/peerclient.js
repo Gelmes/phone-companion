@@ -207,6 +207,8 @@ export function makePeerClient({ push, broadcast: send, link = { id: 'local', la
 
   return {
     link, info, register, answer, call,
+    // A WebSocket on that daemon (live terminals): its URL and this pairing's token, for the server's relay.
+    wsTarget: (p) => (st.token ? { url: `${BASE.replace(/^http/, 'ws')}/api/client/${p}`, headers: auth() } : null),
     inbox: () => inbox,
     unpair: async () => { closeStream(); forget(); return info(); },
     // Removed from the phone: stop talking to that daemon and drop its token.

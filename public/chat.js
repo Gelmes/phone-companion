@@ -572,7 +572,7 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
   });
 
   // Header buttons that only work on this PC (Changes, terminal, herdr menu, attachments).
-  const localOnly = ['#to-diff', '#to-term', '#chat-more', '#attach', '#approval-diff'];
+  const localOnly = ['#to-diff', '#chat-more', '#attach', '#approval-diff'];
   const showLocal = (on) => { for (const sel of localOnly) { const b = $(sel); if (b) b.hidden = !on; } };
 
   // ---------- open / close ----------

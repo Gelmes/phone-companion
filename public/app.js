@@ -345,6 +345,23 @@ function remoteChat(link, id) {
     },
   };
 }
+// A session's live terminal on another machine. Paired from the phone: a one-use ticket from that machine, then the
+// socket straight to it. Through this PC: this server opens it with its own pairing and relays the frames.
+function remoteTerm(link, id) {
+  const label = remote.get(link)?.label || pl.machines({ all: true }).find((m) => m.link === link)?.label || link;
+  return {
+    label,
+    async url(mode, cols, rows) {
+      if (pl.isDirect(link)) {
+        const t = await pl.call(link, `sessions/${encodeURIComponent(id)}/term/ticket`, { mode }, 'POST');
+        const base = pl.machines({ all: true }).find((m) => m.link === link).url.replace(/^http/, 'ws');
+        return `${base}${t.path}?ticket=${encodeURIComponent(t.ticket)}&cols=${cols}&rows=${rows}`;
+      }
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      return `${proto}://${location.host}/api/plterm/${encodeURIComponent(link)}/sessions/${encodeURIComponent(id)}?mode=${mode}&cols=${cols}&rows=${rows}`;
+    },
+  };
+}
 function openRemoteChat() {
   const { link, id } = current.remote;
   const row = remote.get(link)?.sessions?.get(id) || { id, name: id };
@@ -461,6 +478,9 @@ function parseHash() {
   // #/r/<machine>/<agent id>: a session on another machine, as a chat.
   const r = location.hash.match(/^#\/r\/([\w.-]{1,60})\/([\w-]{1,40})$/);
   if (r) return { view: 'chat', addr: `${r[1]}/${r[2]}`, remote: { link: r[1], id: r[2] } };
+  // #/rt/<machine>/<agent id>: its live terminal (peerlink 0.9.148).
+  const rt = location.hash.match(/^#\/rt\/([\w.-]{1,60})\/([\w-]{1,40})$/);
+  if (rt) return { view: 'term', addr: `rt:${rt[1]}/${rt[2]}`, remote: { link: rt[1], id: rt[2] } };
   const m = location.hash.match(/^#\/(s|t|g|f)\/([A-Za-z0-9_-]+)/);
   if (!m) return { view: 'inbox', addr: null };
   return { view: { s: 'chat', t: 'term', g: 'diff', f: 'file' }[m[1]], addr: m[2] };
@@ -477,7 +497,12 @@ function termLabel(addr) {
 function openCurrent() {
   if (current.view === 'chat' && current.remote) openRemoteChat();
   else if (current.view === 'chat') chat.open(current.addr, sessions.find((s) => s.terminal === current.addr));
-  if (current.view === 'term') {
+  if (current.view === 'term' && current.remote) {
+    const { link, id } = current.remote;
+    const row = remote.get(link)?.sessions?.get(id);
+    $('#to-chat').hidden = false;
+    getTerm().then((t) => t.open(current.addr, row?.name || id, remoteTerm(link, id)));
+  } else if (current.view === 'term') {
     const { label, claude } = termLabel(current.addr);
     $('#to-chat').hidden = !claude;
     getTerm().then((t) => t.open(current.addr, label));
@@ -555,8 +580,8 @@ $('#diff .back').addEventListener('click', goBack);
 $('#file .back').addEventListener('click', goBack);
 $('#to-diff').addEventListener('click', () => chat.address && go(`#/g/${chat.address}`));
 $('#approval-diff').addEventListener('click', () => chat.address && go(`#/g/${chat.address}`));
-$('#to-term').addEventListener('click', () => chat.address && go(`#/t/${chat.address}`));
-$('#to-chat').addEventListener('click', () => current.addr && go(`#/s/${current.addr}`));
+$('#to-term').addEventListener('click', () => (chat.remoteKey && !chat.address ? go(`#/rt/${chat.remoteKey}`) : chat.address && go(`#/t/${chat.address}`)));
+$('#to-chat').addEventListener('click', () => (current.remote ? go(`#/r/${current.remote.link}/${current.remote.id}`) : current.addr && go(`#/s/${current.addr}`)));
 // Agents: start one (drawer), show in herdr / end (⋯ in chat and terminal headers).
 const agents = () => import('./agents.js');
 const agentOpts = () => ({ toast, onEnded: () => goBack() });

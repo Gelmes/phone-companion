@@ -7,6 +7,14 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.34.0 — 2026-12-01
+
+- **Live terminals on other machines** (peerlink 0.9.148, step 4). A session on another machine has the terminal
+  button in its chat again: its real terminal, with history, typing and resizing (or Watch only), as for this PC's.
+  Paired from the phone, the phone gets a one-use ticket and connects straight to that machine; through this PC,
+  this server relays it. Off until you turn on "Live terminals for apps" in that machine's peerlink Settings; the
+  terminal says so.
+
 ## 0.33.0 — 2026-12-01
 
 - **Alerts straight from a machine paired from the phone** (peerlink 0.9.147, step 2c): it alerts you with the app
