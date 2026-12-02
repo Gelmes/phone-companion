@@ -123,8 +123,11 @@ Spec: `docs/peerlink-app-api.md`. peerlink side built by its maintainer (0.9.144
 - [x] Alerts straight from each machine (its own Web Push, phone's VAPID key) (0.33; peerlink 0.9.147)
 - [x] Live terminals on other machines, watch or drive (0.34; peerlink 0.9.148, setting off by default)
 - [x] Alerts set up at pairing with no second OK (invite grant), Allow also in the web UI, topmost ask (0.37; peerlink 0.9.149)
-- [ ] **Images in other machines' chats** — needs an upload endpoint in peerlink (asked 2026-12-02, t124), then the app's attach button there
-- [ ] Shells list per machine (`GET terminals`) to open plain shells, not only agents
+- [ ] **Step 3, uploads: images in other machines' chats.** In the plan from the start (`POST sessions/<id>/upload`),
+  but left out of the step 3 task sent to peerlink, so 0.9.146 shipped without it. Asked 2026-12-02 (t124)
+- [ ] **Step 5** (plan, not started): files (`GET files?path=`), diffs (`sessions/<id>/diff`), usage, slash-command
+  list, stop / focus an agent — so Changes, Files, Usage, the `/` picker and End work on other machines too
+- [ ] Shells list per machine (`GET terminals`, exists in 0.9.148) to open plain shells, not only agents
 - [ ] Run without this PC's server: pair This PC from the phone too, phone keeps its own alert key, test with the server stopped
 - [ ] Retire the "through this PC" connections once every machine is paired from the phone
 - [ ] Renfri on peerlink 0.9.149
