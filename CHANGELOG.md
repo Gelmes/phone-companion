@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.25.1 — 2026-12-01
+
+- Agents page: the fold arrow on each space is a clear stroked chevron in a small tinted square (it read as a dot). It points right when the space is folded.
+
 ## 0.25.0 — 2026-12-01
 
 A new look for the whole app. Nothing moved on the server.
