@@ -7,6 +7,12 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.45.0
+
+- Machine tabs › Agents: agents on other machines now have **Open chat**, as This PC's do. It opens the chat through that machine's peerlink.
+- The "＋ New agent" button at the top of Agents is gone: each space's header has its own ＋. The top button still shows when a machine has no agents yet.
+- A 404 from `/api/state` (no phone-companion server at this address) counts as the server being off.
+
 ## 0.44.1
 
 - With this PC's server off, its connection says "server off" (side panel) and "This PC's server is off" (its tab) instead of "can't reach". Machines paired from the phone, This PC included, keep working meanwhile.

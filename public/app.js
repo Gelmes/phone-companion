@@ -1180,7 +1180,7 @@ function serverDown() {
 // (Re)load from the server: on start, and when its stream comes back after being off.
 function loadState() {
   return fetch('/api/state').then(async (r) => {
-    if (r.status >= 500) return serverDown();   // the proxy in front of a stopped server
+    if (r.status >= 500 || r.status === 404) return serverDown();   // the proxy in front of a stopped server, or no server here
     const st = await r.json();
     if (r.status === 403 && st.error === 'pending') return showPairing(st.code);
     // No device cookie at all (page came from the cache): ask for one, then start over, once.

@@ -113,9 +113,13 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
     }
 
     const acts = el('div', 'pl-acts');
-    if (a.terminal) {
+    // This PC: its hc terminal's chat. Another machine: the chat through its peerlink, by agent id (#/r/...).
+    // An agent that only shows here through a link to a third machine (a.remote) has no chat from this one.
+    const chatTo = a.terminal ? `#/s/${a.terminal}`
+      : !local() && !a.remote && (a.agent || a.id) ? `#/r/${encodeURIComponent(machine())}/${encodeURIComponent(a.agent || a.id)}` : null;
+    if (chatTo) {
       const b = el('button', 'chip', 'Open chat'); b.type = 'button';
-      b.onclick = (e) => { e.stopPropagation(); go(`#/s/${a.terminal}`); };
+      b.onclick = (e) => { e.stopPropagation(); go(chatTo); };
       acts.append(b);
     }
     const msg = el('button', 'chip', composeFor === a.id ? 'Cancel' : 'Message'); msg.type = 'button';
@@ -406,12 +410,15 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
   function agentsView() {
     const box = el('div', 'pl-view');
     {
+      // Each space's header has its own ＋; this one only when there's no space to start from.
       const top = el('div', 'pl-agents-top');
-      const nb = el('button', 'chip pl-new-agent', '＋ New agent'); nb.type = 'button';
-      nb.onclick = () => newAgent('');
-      top.append(nb);
+      if (my().peers && !my().peers.length) {
+        const nb = el('button', 'chip pl-new-agent', '＋ New agent'); nb.type = 'button';
+        nb.onclick = () => newAgent('');
+        top.append(nb);
+      }
       if (moving.size) top.append(el('span', 'pl-path', `Starting ${moving.size}, joining its space…`));
-      box.append(top);
+      if (top.childNodes.length) box.append(top);
     }
     if (!my().peers) { box.append(el('p', 'empty', `Loading ${machineLabel()}’s agents…`)); loadPeers().then(() => rerender()); return box; }
     const shells = shellsSection();
