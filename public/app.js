@@ -513,7 +513,15 @@ function renderDrawer() {
     b.querySelector('.n').textContent = m.label || m.link;
     b.querySelector('.k').textContent = STATUS[m.status] || m.status || '';
     b.addEventListener('click', () => { closeDrawer(); if (current.view !== 'inbox') go('#/'); showMachine(m.link); });
-    ms.appendChild(b);
+    // ⋯: pair again (e.g. for more permissions) or remove it.
+    const more = document.createElement('button');
+    more.type = 'button'; more.className = 'pl-more-btn'; more.textContent = '⋯';
+    more.title = `${m.label || m.link}: pair again or remove`; more.setAttribute('aria-label', more.title);
+    more.addEventListener('click', (e) => { e.stopPropagation(); closeDrawer(); pl.machineMenu(m.link); });
+    const row = document.createElement('div');
+    row.className = 'pl-mrow';
+    row.append(b, more);
+    ms.appendChild(row);
   }
   const add = document.createElement('button');
   add.type = 'button'; add.className = 'chip pl-add';

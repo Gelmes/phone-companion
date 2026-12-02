@@ -479,6 +479,49 @@ export function createPeerlink({ toast, onBadge, onMachines, go, openFile }) {
     render(true);
   }
 
+  // A machine's menu (side panel ⋯): pair again with an invite (e.g. for more permissions), or remove it.
+  function machineMenu(id) {
+    const m = links.get(id);
+    if (!m) return;
+    const local = id === LOCAL;
+    const d = document.createElement('dialog');
+    d.className = 'sheet ag-sheet pl-machine-menu';
+    d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+    d.addEventListener('close', () => d.remove());
+    d.innerHTML = `<h2></h2><p class="hint-l st"></p>
+      <h3 class="pl-mm-h">Pair again</h3>
+      <p class="hint-l">With a new invite from its peerlink (Setup › Invite an app). Use this to give the app more, such as <b>drive</b> to answer prompts.</p>
+      <div class="pl-url-row"><input class="ag-q pl-invite" placeholder="Invite link" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false"><button type="button" class="chip qr-btn">Scan QR</button></div>
+      <p class="pl-add-err" role="alert" hidden></p>
+      <div class="sheet-actions"><button type="button" class="chip pl-rm"${local ? ' hidden' : ''}>Remove</button><span class="grow"></span><button type="button" class="chip cancel">Close</button><button type="button" class="chip go" disabled>Pair again</button></div>`;
+    const q = (s) => d.querySelector(s);
+    q('h2').textContent = m.label || id;
+    q('.st').textContent = [m.url, m.status === 'active' ? 'connected' : m.status].filter(Boolean).join(' · ');
+    const inp = q('.pl-invite'), go = q('.go'), err = q('.pl-add-err');
+    const ok = () => { go.disabled = !/(^|[?&]invite=)pli_/.test(inp.value.trim()); };
+    inp.addEventListener('input', ok);
+    q('.cancel').onclick = () => d.close();
+    q('.qr-btn').onclick = async () => {
+      const text = await scanQR({ title: 'Scan the invite QR code' });
+      if (text) { inp.value = text.trim(); ok(); if (!go.disabled) go.click(); }
+    };
+    go.onclick = async () => {
+      go.disabled = true; go.textContent = 'Pairing…'; err.hidden = true;
+      try {
+        const r = await api('pair', { invite: inp.value.trim() }, 'POST', id);
+        if (r.error) throw new Error(r.error);
+        toast(`Paired again with ${m.label || id}`);
+        d.close();
+      } catch (e) { err.textContent = e.message; err.hidden = false; go.textContent = 'Pair again'; ok(); }
+    };
+    q('.pl-rm').onclick = async () => {
+      if (!confirm(`Remove ${m.label || id} from this app? Its pairing is forgotten; you can add it again later.`)) return;
+      try { await api(`links/${encodeURIComponent(id)}/remove`, {}); toast('Removed'); d.close(); } catch (e) { err.textContent = e.message; err.hidden = false; }
+    };
+    document.body.append(d);
+    d.showModal();
+  }
+
   // An agent on a machine, from the Sessions tab: that machine's Agents view, the agent opened.
   async function openAgent(link, id) {
     if (!links.has(link)) return;
@@ -490,7 +533,7 @@ export function createPeerlink({ toast, onBadge, onMachines, go, openFile }) {
   }
 
   return {
-    setStatus, setLinks, addMessage, update, setInbox, show, addMachine, openAgent,
+    setStatus, setLinks, addMessage, update, setInbox, show, addMachine, openAgent, machineMenu,
     machines: () => [...links.values()],
     selected: () => sel,
     load: () => load(),

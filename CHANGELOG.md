@@ -7,6 +7,12 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.28.1 — 2026-12-01
+
+- Side panel: every peerlink machine has a ⋯ button. It offers **Pair again** (paste or scan a new invite: re-pairs at once,
+  e.g. to get `drive` for answering prompts; the old pairing is replaced) and **Remove** (not for this PC). Before, Remove
+  only showed while a machine wasn't connected.
+
 ## 0.28.0 — 2026-12-01
 
 - Another machine's running Claude sessions on the Sessions tab, when its peerlink is 0.9.144+ (steps 2a/2b of
