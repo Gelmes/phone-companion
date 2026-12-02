@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.51.0
+
+- Allow and Deny on alerts from any machine's own peerlink: a permission prompt's notification has the two buttons, and a tap answers straight to that machine's peerlink with this phone's pairing, app closed or not (step 2 of retiring the server). This PC's alerts get them back too, now that they come from its peerlink. Questions and plans still open the app.
+
 ## 0.50.0
 
 - This PC paired from the phone is This PC, server up or not (step 1 of retiring the server, `docs/retire-server.md`). Its sessions, tab and alerts come through its own peerlink, like every other machine. The server's connection only stands in while that pairing is down. Without a phone pairing of This PC, nothing changes.

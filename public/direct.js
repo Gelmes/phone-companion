@@ -5,13 +5,28 @@
 // Kept in this phone's localStorage: [{ id, label, url, token, lastId }]. The token is this phone's
 // own pairing with that daemon (name pc-phone-xxxx), apart from any server's.
 //
-// Not here yet: notifications with the app closed (peerlink step 2c). A machine paired only this way
-// is quiet while the app is closed.
+// A copy (url, token, label) also sits in IndexedDB, where the service worker reads it to answer a prompt from its
+// notification (Allow / Deny) with the app closed.
 const KEY = 'pc.direct';
 const NAME_KEY = 'pc.direct.name';
 
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } };
-const write = (list) => { try { localStorage.setItem(KEY, JSON.stringify(list)); } catch {} };
+const write = (list) => { try { localStorage.setItem(KEY, JSON.stringify(list)); } catch {} mirror(list); };
+
+// IndexedDB "pc" › store "kv" › key "direct": [{ id, label, url, token }]. Same layout in sw.js.
+function mirror(list) {
+  try {
+    const req = indexedDB.open('pc', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('kv');
+    req.onsuccess = () => {
+      const db = req.result;
+      const tx = db.transaction('kv', 'readwrite');
+      tx.objectStore('kv').put(list.map(({ id, label, url, token }) => ({ id, label, url, token })), 'direct');
+      tx.oncomplete = () => db.close();
+    };
+  } catch {}
+}
+mirror(read());
 
 // One name per phone, so pairing again replaces this phone's pairing and nothing else's.
 function appName() {

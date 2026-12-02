@@ -31,6 +31,12 @@ self.addEventListener('push', (e) => {
     e.waitUntil(self.registration.getNotifications({ tag: p.tag }).then((ns) => ns.forEach((n) => n.close())));
     return;
   }
+  // A permission prompt from a machine's own peerlink (its alert names host, agent and prompt): Allow / Deny here,
+  // answered straight to that machine (notificationclick), as this PC's server's alerts have.
+  const d = p.data || {};
+  if (!p.actions?.length && d.host && d.agent && d.prompt && d.kind === 'permission') {
+    p.actions = [{ action: 'allow', title: 'Allow' }, { action: 'deny', title: 'Deny' }];
+  }
   const opts = {
     body: p.body || '',
     tag: p.tag,
@@ -45,6 +51,38 @@ self.addEventListener('push', (e) => {
   };
   e.waitUntil(self.registration.showNotification(p.title || 'phone-companion', opts));
 });
+
+// This phone's own pairings, mirrored by direct.js: IndexedDB "pc" › "kv" › "direct".
+function pairings() {
+  return new Promise((resolve) => {
+    const req = indexedDB.open('pc', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('kv');
+    req.onerror = () => resolve([]);
+    req.onsuccess = () => {
+      const db = req.result;
+      const get = db.transaction('kv').objectStore('kv').get('direct');
+      get.onsuccess = () => { resolve(get.result || []); db.close(); };
+      get.onerror = () => { resolve([]); db.close(); };
+    };
+  });
+}
+// The machine an alert came from: by host name (first label of its address), else by its name.
+const hostOf = (u) => { try { const h = new URL(u).hostname.toLowerCase(); return /^[\d.]+$/.test(h) ? h : h.split('.')[0]; } catch { return ''; } };
+async function answerDirect(d, decision) {
+  const host = String(d.host).toLowerCase();
+  const m = (await pairings()).find((x) => hostOf(x.url) === host || String(x.label || '').toLowerCase() === host);
+  const say = (body) => self.registration.showNotification('phone-companion', { body, tag: 'approval-result', icon: '/icons/icon-192.png' });
+  if (!m) return say('Open the app to answer: this phone isn’t paired with that machine itself');
+  try {
+    const r = await fetch(`${m.url.replace(/\/+$/, '')}/api/client/sessions/${encodeURIComponent(d.agent)}/prompt`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${m.token}` },
+      body: JSON.stringify({ prompt_id: d.prompt, decision }),
+    });
+    if (r.ok) return notifyClients(decision === 'allow' ? 'Allowed' : 'Denied');
+    const b = await r.json().catch(() => ({}));
+    return say(r.status === 409 ? 'Already answered on that machine' : r.status === 403 ? 'Answering needs the “drive” permission: pair again from the app' : `Not sent: ${b.error || r.status}. Open the app`);
+  } catch { return say('Offline — answer not sent'); }
+}
 
 async function notifyClients(text) {
   const all = await self.clients.matchAll({ type: 'window' });
@@ -65,6 +103,13 @@ self.addEventListener('notificationclick', (e) => {
       const msg = r.status === 409 ? 'Already answered at the desk' : 'Approval failed — open the app';
       return self.registration.showNotification('phone-companion', { body: msg, tag: 'approval-result', icon: '/icons/icon-192.png' });
     }).catch(() => self.registration.showNotification('phone-companion', { body: 'Offline — approval not sent', tag: 'approval-result' })));
+    return;
+  }
+  // Allow / Deny on a machine's own peerlink alert: answer through that machine's peerlink with this phone's pairing.
+  const pd = n.data || {};
+  if (!approvalId && pd.host && pd.prompt && (e.action === 'allow' || e.action === 'deny')) {
+    n.close();
+    e.waitUntil(answerDirect(pd, e.action));
     return;
   }
   // A peerlink question's option button: answer it straight from the notification.
