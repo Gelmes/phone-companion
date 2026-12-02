@@ -7,6 +7,14 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.31.0 — 2026-12-01
+
+- **Chat with sessions on other machines** (peerlink step 3, ready ahead of it). Tapping another machine's session
+  on the Sessions page opens it as a chat, as for this PC's: its transcript, live; replies typed into its terminal
+  as you; Stop (Esc); and its prompt to Allow / Deny / answer in the bar. Through a server-linked machine or one
+  paired from the phone. Until that machine's peerlink has the chat update, the chat says so (replies may already
+  work: 3b comes first). Changes, terminal, the herdr menu and images stay this PC's only for now.
+
 ## 0.30.1 — 2026-12-01
 
 - Swiping works on the empty space under a short list too (e.g. Sessions with every machine folded), not just

@@ -59,6 +59,7 @@ const pl = createPeerlink({
   onMachines() { drawPlTabs(); if (drawer.classList.contains('open')) renderDrawer(); setTimeout(loadRemote, 0); },
   // A machine paired straight from this phone: its sessions and messages arrive here, not over the server's SSE.
   onSession: (d) => remoteSession(d),
+  onTranscript: (d) => remoteTranscript(d),
   onMessage: (m) => { if (m.needs_answer && m.state !== 'answered') play('message'); },
 });
 // One tab per peerlink machine. Alone, this PC's tab is just "Peerlink".
@@ -313,12 +314,40 @@ function remoteSession(d) {
   const m = remote.get(d.link);
   if (!m?.sessions) return;
   if (d.gone) m.sessions.delete(d.id); else m.sessions.set(d.id, d);
+  if (!d.gone && chat.remoteKey === `${d.link}/${d.id}`) chat.updateRemote(d, REMOTE_STATE(d));
   const fresh = d.prompt && !heardRemote.has(d.prompt.id);
   if (d.prompt) heardRemote.add(d.prompt.id);
   if (fresh) play('attention');
   drawRemote();
 }
 const heardRemote = new Set();
+// A transcript event from a machine: to the chat, when that session is open.
+function remoteTranscript(d) {
+  const sid = d.session || d.id;
+  if (chat.remoteKey && chat.remoteKey === `${d.link}/${sid}`) chat.remoteEvent(d);
+}
+// A session on another machine, as a chat (peerlink step 3).
+function remoteChat(link, id) {
+  const m = remote.get(link);
+  const label = m?.label || link;
+  const path = `sessions/${encodeURIComponent(id)}`;
+  return {
+    key: `${link}/${id}`, label,
+    load: (after) => pl.call(link, `${path}/transcript${after != null ? `?after=${encodeURIComponent(after)}` : ''}`),
+    type: (text) => pl.call(link, `${path}/type`, { text }, 'POST'),
+    keys: (keys) => pl.call(link, `${path}/keys`, { keys }, 'POST'),
+    prompt: (body) => {
+      const row = remote.get(link)?.sessions?.get(id);
+      if (!row?.prompt) return Promise.reject(new Error('Nothing to answer now'));
+      return pl.call(link, `${path}/prompt`, { prompt_id: row.prompt.id, ...body }, 'POST');
+    },
+  };
+}
+function openRemoteChat() {
+  const { link, id } = current.remote;
+  const row = remote.get(link)?.sessions?.get(id) || { id, name: id };
+  chat.openRemote(remoteChat(link, id), row, REMOTE_STATE(row));
+}
 const REMOTE_STATE = (x) => (x.prompt ? 'needs-approval' : x.state === 'waiting' ? 'needs-input' : x.state === 'working' ? 'working' : 'done');
 
 // Answers a prompt on another machine; returns a Response (the question form reads it) or null.
@@ -371,7 +400,7 @@ function remoteSessionCard(link, x) {
       if ((await answerRemote(link, x, el, { decision: 'deny' }, 'deny'))?.ok) toast('Denied');
     });
   }
-  el.addEventListener('click', () => { setTab('pl'); pl.openAgent(link, x.id); drawPlTabs(); });
+  el.addEventListener('click', () => go(`#/r/${encodeURIComponent(link)}/${encodeURIComponent(x.id)}`));
   return el;
 }
 
@@ -389,6 +418,11 @@ function remoteCard(link, a) {
   return card;
 }
 function drawRemote() {
+  // A remote chat opened before its machine's sessions loaded (e.g. after a reload): fill its header now.
+  if (current.remote && chat.remoteKey === current.addr) {
+    const row = remote.get(current.remote.link)?.sessions?.get(current.remote.id);
+    if (row) chat.updateRemote(row, REMOTE_STATE(row));
+  }
   const box = $('#remote-list');
   // Keep focus in a half-typed question answer: skip a redraw while one has it.
   if (box.contains(document.activeElement) && document.activeElement.matches('input, textarea')) return;
@@ -422,6 +456,9 @@ const DEPTH = { inbox: 0, chat: 1, term: 2, diff: 2, file: 3 };
 let current = { view: 'inbox', addr: null };
 
 function parseHash() {
+  // #/r/<machine>/<agent id>: a session on another machine, as a chat.
+  const r = location.hash.match(/^#\/r\/([\w.-]{1,60})\/([\w-]{1,40})$/);
+  if (r) return { view: 'chat', addr: `${r[1]}/${r[2]}`, remote: { link: r[1], id: r[2] } };
   const m = location.hash.match(/^#\/(s|t|g|f)\/([A-Za-z0-9_-]+)/);
   if (!m) return { view: 'inbox', addr: null };
   return { view: { s: 'chat', t: 'term', g: 'diff', f: 'file' }[m[1]], addr: m[2] };
@@ -436,7 +473,8 @@ function termLabel(addr) {
 }
 
 function openCurrent() {
-  if (current.view === 'chat') chat.open(current.addr, sessions.find((s) => s.terminal === current.addr));
+  if (current.view === 'chat' && current.remote) openRemoteChat();
+  else if (current.view === 'chat') chat.open(current.addr, sessions.find((s) => s.terminal === current.addr));
   if (current.view === 'term') {
     const { label, claude } = termLabel(current.addr);
     $('#to-chat').hidden = !claude;
@@ -800,6 +838,7 @@ function connect() {
   });
   es.addEventListener('pl-update', (e) => pl.update(JSON.parse(e.data)));
   es.addEventListener('pl-session', (e) => remoteSession(JSON.parse(e.data)));
+  es.addEventListener('pl-transcript', (e) => remoteTranscript(JSON.parse(e.data)));
   es.addEventListener('pl-inbox', (e) => pl.setInbox(JSON.parse(e.data)));
   // (Re)connected: catch up on peerlink messages that arrived while we were away.
   es.onopen = () => { $('#conn').classList.add('live'); pl.load(); };

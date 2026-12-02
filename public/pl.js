@@ -31,7 +31,7 @@ const LOCAL = 'local';
 const keyOf = (m) => `${m.link || LOCAL}:${m.id}`;
 const pre = (link) => (link && link !== LOCAL ? `@${encodeURIComponent(link)}/` : '');
 
-export function createPeerlink({ toast, onBadge, onMachines, onSession, onMessage, go, openFile }) {
+export function createPeerlink({ toast, onBadge, onMachines, onSession, onTranscript, onMessage, go, openFile }) {
   // Relative paths in an agent's message are relative to that agent's folder.
   const openFrom = (m) => (p, line) => openFile?.(/^([A-Za-z]:[\\/]|~|\/)/.test(p) || !m.from_cwd ? p : `${m.from_cwd}\\${p}`, null, line);
   const root = $('#pl');
@@ -55,6 +55,7 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onMessag
       else if (event === 'update') update({ ...d, link: id });
       else if (event === 'inbox') setInbox({ link: id, items: d.items || d });
       else if (event === 'session') onSession?.({ ...d, link: id });
+      else if (event === 'transcript') onTranscript?.({ ...d, link: id });
     },
     onList: () => syncDirect(),
   });

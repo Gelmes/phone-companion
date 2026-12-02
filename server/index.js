@@ -543,6 +543,25 @@ async function plRoute(p, req, res, url, pl) {
     console.log(`[pl] answer ${m[1]} ${body.prompt_id} ${body.decision || 'answers'}`);
     return relay(await pl.call('POST', `sessions/${m[1]}/prompt`, body, { timeout: 30_000 }));
   }
+  // A session as chat (peerlink step 3): its transcript, typing into it as you, and keys (Esc to stop).
+  m = p.match(/^sessions\/([\w-]{1,80})\/transcript$/);
+  if (m && get) {
+    const after = url.searchParams.get('after');
+    return relay(await pl.call('GET', `sessions/${m[1]}/transcript${after ? `?after=${encodeURIComponent(after)}` : ''}`, null, { timeout: 20_000 }));
+  }
+  m = p.match(/^sessions\/([\w-]{1,80})\/type$/);
+  if (m && post) {
+    const text = String((await readBody(req)).text || '').slice(0, 20_000);
+    if (!text.trim()) return send(res, 400, { error: 'empty' });
+    console.log(`[pl] type into ${m[1]} (${text.length} chars)`);
+    return relay(await pl.call('POST', `sessions/${m[1]}/type`, { text }, { timeout: 30_000 }));
+  }
+  m = p.match(/^sessions\/([\w-]{1,80})\/keys$/);
+  if (m && post) {
+    const keys = (await readBody(req)).keys;
+    if (!Array.isArray(keys) || !keys.length) return send(res, 400, { error: 'keys' });
+    return relay(await pl.call('POST', `sessions/${m[1]}/keys`, { keys: keys.slice(0, 20).map((k) => String(k).slice(0, 20)) }, { timeout: 30_000 }));
+  }
   m = p.match(/^agents\/([\w-]{1,80})\/(config|space|clear)$/);
   if (m && post) {
     const b = await readBody(req);

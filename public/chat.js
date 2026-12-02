@@ -18,6 +18,11 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
   const earlier = $('#earlier');
 
   let address = null;
+  // A session on another machine (peerlink step 3): { key, label, load(after), type(text), keys(keys), prompt(body) }.
+  // Its transcript comes from that machine's peerlink and replies are typed into its terminal there.
+  let remote = null;
+  let cursor = null;       // remote: the last transcript cursor seen
+  const seen = new Set();  // remote: item ids already shown (stream events may repeat what a load returned)
   let folder = null;        // the session's folder name: a bare "#12" in its replies is that repo's
   let es = null;
   let start = 0;           // index of the oldest loaded item
@@ -33,6 +38,7 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
   const runCmd = (cmd) => confirmRun(cmd, {
     name: $('#chat-title').textContent, toast,
     send: async (command) => {
+      if (remote) return remote.type(command);
       const r = await fetch(`/api/sessions/${address}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command }) });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
     },
@@ -41,7 +47,7 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
     const el = document.createElement('div');
     el.className = `msg ${item.role}${item.source && item.source !== 'human' ? ` src-${item.source}` : ''}`;
     el.dataset.id = item.id;
-    if (item.role === 'assistant') { el.innerHTML = md(item.text); linkPaths(el, (p, line) => openFile?.(p, address, line)); linkRefs(el, folder); addCodeTools(el, { toast, run: runCmd }); }
+    if (item.role === 'assistant') { el.innerHTML = md(item.text); if (!remote) linkPaths(el, (p, line) => openFile?.(p, address, line)); linkRefs(el, folder); addCodeTools(el, { toast, run: runCmd }); }
     else if (item.source === 'compact') compactNote(el, item.text);
     else userContent(el, item.text);
     return el;
@@ -71,7 +77,7 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
       const box = document.createElement('div');
       box.className = 'imgs';
       for (const p of imgs) {
-        const name = UPLOAD.exec(p)?.[1];
+        const name = remote ? null : UPLOAD.exec(p)?.[1];
         if (name) {
           const img = document.createElement('img');
           img.src = `/api/uploads/${name}`; img.alt = 'image'; img.loading = 'lazy';
@@ -251,12 +257,48 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
       bar.classList.remove('answered');
     }
   }
-  $('#chat-approval .allow').addEventListener('click', () => onApprove($('#chat-approval'), 'allow'));
-  $('#chat-approval .deny').addEventListener('click', () => onApprove($('#chat-approval'), 'deny'));
+  const decide = async (decision) => {
+    const bar = $('#chat-approval');
+    if (!remote) return onApprove(bar, decision);
+    navigator.vibrate?.(decision === 'allow' ? 18 : [12, 40, 12]); play(decision);
+    bar.classList.add('answered');
+    try { await remote.prompt({ decision }); toast(decision === 'allow' ? 'Allowed' : 'Denied'); }
+    catch (e) { bar.classList.remove('answered'); play('error'); toast(e.message); }
+  };
+  $('#chat-approval .allow').addEventListener('click', () => decide('allow'));
+  $('#chat-approval .deny').addEventListener('click', () => decide('deny'));
+
+  // A session on another machine: its peerlink row ({ name, cwd, branch, state, prompt }) and its machine.
+  function updateRemote(row, state) {
+    if (!remote || !row) return;
+    folder = (row.cwd || '').split(/[\\/]/).pop() || null;
+    $('#chat-title').textContent = row.name || folder || row.id;
+    $('#chat-sub').textContent = [remote.label, row.name && folder, row.branch && `⎇ ${row.branch}`].filter(Boolean).join(' · ');
+    view.dataset.state = state;
+    stopBtn.hidden = row.state !== 'working';
+    const bar = $('#chat-approval');
+    const a = row.prompt;
+    bar.hidden = !a;
+    if (a) {
+      bar.dataset.approval = a.id;
+      fillApproval(bar, { ...a, terminal: null }, {
+        toast, openTerminal: () => toast(`Answer it at ${remote.label}`),
+        submit: async (answers) => {
+          try { return new Response(JSON.stringify(await remote.prompt({ answers })), { status: 200 }); }
+          catch (e) { toast(e.message); return new Response(JSON.stringify(e.body || {}), { status: e.status || 502 }); }
+        },
+      });
+      bar.classList.remove('answered');
+    }
+  }
 
   stopBtn.addEventListener('click', async () => {
     navigator.vibrate?.(15);
     stopBtn.disabled = true;
+    if (remote) {
+      try { await remote.keys(['Escape']); toast('Stop sent'); } catch (e) { toast(`Stop failed: ${e.message}`); } finally { stopBtn.disabled = false; }
+      return;
+    }
     try {
       const r = await fetch(`/api/sessions/${address}/interrupt`, { method: 'POST' });
       toast(r.ok ? 'Stop sent' : 'Stop failed');
@@ -280,6 +322,13 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
 
   async function sendText(text, bubble) {
     bubble.classList.remove('failed');
+    if (remote) {
+      try { await remote.type(text); } catch (e) {
+        bubble.classList.add('failed'); play('error');
+        toast(e.status === 404 ? `${remote.label}’s peerlink can’t take replies yet (needs its chat update)` : e.status === 403 ? `Replying needs the "drive" permission on ${remote.label}: pair again (⋯ in the side panel)` : `Not sent — tap the message to retry (${e.message})`);
+      }
+      return;
+    }
     try {
       const r = await fetch(`/api/sessions/${address}/send`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
@@ -467,12 +516,54 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
       slowTimer = setTimeout(() => { if (es === mine && !gotInit) stream(); }, 9000);
     }, 6000);
   }
-  $('button', conn).addEventListener('click', () => { if (address) stream(); });
+  $('button', conn).addEventListener('click', () => { if (remote) remoteLoad(true); else if (address) stream(); });
   window.addEventListener('online', () => { if (es && address && !gotInit) stream(); });
+
+  // ---------- a remote session's transcript ----------
+  // Items arrive from a load and from stream events; a tool item seen again carries its result.
+  function remoteItems(items, first) {
+    const added = [], patched = [];
+    for (const it of items || []) {
+      if (!it?.id) continue;
+      if (seen.has(it.id)) { if (it.kind === 'tool') patched.push(it); continue; }
+      seen.add(it.id); added.push(it);
+    }
+    if (first) onInit({ start: 0, items: added, exact: true }); else if (added.length || patched.length) onDelta({ added, patched });
+  }
+  async function remoteLoad(first) {
+    const mine = remote;
+    if (first) connState('Loading the chat…');
+    try {
+      const d = await mine.load(first ? null : cursor);
+      if (remote !== mine) return;
+      if (d.cursor != null) cursor = d.cursor;
+      connState('');
+      remoteItems(d.items, first);
+    } catch (e) {
+      if (remote !== mine) return;
+      if (e.status === 404 && !e.body?.error?.match?.(/session|agent/i)) connState(`${mine.label}’s peerlink can’t show this chat yet (it needs the chat update). Replies may still work.`);
+      else connState(`Couldn’t load the chat: ${e.message}`, true);
+    }
+  }
+  // From the machine's stream: { session|id, items|item, cursor }.
+  function remoteEvent(d) {
+    if (!remote) return;
+    if (d.cursor != null) cursor = d.cursor;
+    remoteItems(d.items || (d.item ? [d.item] : []), false);
+  }
+  document.addEventListener('visibilitychange', () => {
+    // The stream may have dropped while the phone slept: catch up from the cursor.
+    if (remote && document.visibilityState === 'visible' && !view.hidden) remoteLoad(false);
+  });
+
+  // Header buttons that only work on this PC (Changes, terminal, herdr menu, attachments).
+  const localOnly = ['#to-diff', '#to-term', '#chat-more', '#attach', '#approval-diff'];
+  const showLocal = (on) => { for (const sel of localOnly) { const b = $(sel); if (b) b.hidden = !on; } };
 
   // ---------- open / close ----------
   return {
     open(addr, session) {
+      if (remote) { remote = null; address = null; showLocal(true); }
       if (address !== addr) {
         es?.close();
         pending.forEach((p) => p.el.remove()); pending = [];
@@ -484,8 +575,27 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
       update(session);
       if (!es || es.readyState === EventSource.CLOSED) stream();
     },
+    // be: { key, label, load, type, keys, prompt }; row: its peerlink session row; state: the card state.
+    openRemote(be, row, state) {
+      if (remote?.key !== be.key) {
+        es?.close(); es = null;
+        pending.forEach((p) => p.el.remove()); pending = [];
+        clearAttachments();
+        remote = be; address = `r:${be.key}`;
+        cursor = null; seen.clear(); nodes.clear();
+        msgs.querySelectorAll('.msg, .tools').forEach((n) => n.remove());
+        earlier.hidden = true; $('#chat-exact').hidden = true;
+        loadDraft();
+        showLocal(false);
+        remoteLoad(true);
+      } else remote = be;
+      updateRemote(row, state);
+    },
+    updateRemote,
+    remoteEvent,
+    get remoteKey() { return remote?.key || null; },
     close() { es?.close(); es = null; clearTimeout(slowTimer); stopDictation(); },
     update,
-    get address() { return address; },
+    get address() { return remote ? null : address; },
   };
 }

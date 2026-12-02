@@ -145,6 +145,7 @@ export function makePeerClient({ push, broadcast: send, link = { id: 'local', la
     if (event === 'inbox') { inbox = d.items || d; broadcast('pl-inbox', inbox); return; }
     if (event === 'update') { broadcast('pl-update', d); return; }
     if (event === 'session') { broadcast('pl-session', d); promptPush(d); return; }
+    if (event === 'transcript') { broadcast('pl-transcript', d); return; }
     if (event !== 'message') return;
     broadcast('pl-message', d);
     const fresh = num(d.id) > num(st.lastId);
