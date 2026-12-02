@@ -7,6 +7,17 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.39.0 — 2026-12-02
+
+For peerlink 0.9.151, in chats and terminals of other machines' sessions:
+- **Changes**: the diff button opens that session's git changes (Uncommitted, Commits, one commit), read on its
+  machine. No Open/Files there yet (that waits for peerlink's file access).
+- **`/` commands**: the key bar's /cmd sheet lists that machine's built-ins, personal, project and plugin commands
+  and recent prompts.
+- **⋯ menu**: Show in herdr (on that machine) and End this agent (peerlink tells it to finish, then stops it
+  after 60 s).
+An older peerlink says which version it needs.
+
 ## 0.38.0 — 2026-12-02
 
 - **Images in other machines' chats** (peerlink 0.9.150): the attach button now shows there too. The image is

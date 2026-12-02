@@ -556,6 +556,19 @@ async function plRoute(p, req, res, url, pl) {
     console.log(`[pl] type into ${m[1]} (${text.length} chars)`);
     return relay(await pl.call('POST', `sessions/${m[1]}/type`, { text }, { timeout: 30_000 }));
   }
+  // End an agent, or show it in that machine's herdr window (peerlink 0.9.151, manage).
+  m = p.match(/^sessions\/([\w-]{1,80})\/(stop|focus)$/);
+  if (m && post) {
+    console.log(`[pl] ${m[2]} ${m[1]}`);
+    return relay(await pl.call('POST', `sessions/${m[1]}/${m[2]}`, {}, { timeout: 30_000 }));
+  }
+  // A session's git changes and its slash commands (peerlink 0.9.151).
+  m = p.match(/^sessions\/([\w-]{1,80})\/(diff|commands)$/);
+  if (m && get) {
+    const q = new URLSearchParams();
+    for (const k of ['view', 'n', 'sha']) if (url.searchParams.get(k)) q.set(k, url.searchParams.get(k));
+    return relay(await pl.call('GET', `sessions/${m[1]}/${m[2]}${q.size ? `?${q}` : ''}`, null, { timeout: 30_000 }));
+  }
   // An image for a session's chat (peerlink 0.9.150): saved on that machine, its path comes back.
   m = p.match(/^sessions\/([\w-]{1,80})\/upload$/);
   if (m && post) {

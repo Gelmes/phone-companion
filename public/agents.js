@@ -78,23 +78,39 @@ export function openStartSheet({ toast, onStarted, places = true, kinds = true, 
   draw();
 }
 
-export async function showInHerdr(terminal, { toast }) {
-  try { await post('/api/agents/focus', { terminal }); toast('Shown in herdr'); }
-  catch (e) { toast(/no running|not running|window/i.test(e.message) ? 'The herdr window isn’t open' : `herdr: ${e.message}`); }
+// focus / stop (in opts): another machine's agent, through its peerlink; else this PC's.
+export async function showInHerdr(terminal, { toast, focus, machine }) {
+  try { await (focus ? focus() : post('/api/agents/focus', { terminal })); toast(machine ? `Shown in herdr on ${machine}` : 'Shown in herdr'); }
+  catch (e) {
+    toast(e.status === 404 && focus ? `${machine}’s peerlink can’t do this yet (needs 0.9.151)`
+      : e.body?.state === 'no-terminal' ? `It isn’t in a herdr terminal on ${machine}`
+      : e.status === 502 || /no running|not running|window/i.test(e.message) ? `The herdr window isn’t open${machine ? ` on ${machine}` : ''}`
+      : `herdr: ${e.message}`);
+  }
 }
 
 // Ending asks first: it ends the terminal and its sub-agents.
-export function endAgent(terminal, name, { toast, onEnded } = {}) {
+export function endAgent(terminal, name, { toast, onEnded, stop, machine } = {}) {
   const d = sheet('ag-end');
-  d.append(el('h2', '', `End ${name || terminal}?`),
-    el('p', 'hint-l', 'This ends its terminal and any sub-agents, and closes its herdr pane. The conversation stays in its transcript (claude --resume).'));
+  d.append(el('h2', '', `End ${name || terminal}${machine ? ` on ${machine}` : ''}?`),
+    el('p', 'hint-l', stop
+      ? 'peerlink there tells it to finish, and stops it after 60 s if it hasn’t. The conversation stays in its transcript (claude --resume).'
+      : 'This ends its terminal and any sub-agents, and closes its herdr pane. The conversation stays in its transcript (claude --resume).'));
   const acts = el('div', 'sheet-actions');
   const no = el('button', 'chip', 'Cancel'); no.type = 'button'; no.onclick = () => d.close();
   const yes = el('button', 'chip danger', 'End it'); yes.type = 'button';
   yes.onclick = async () => {
     yes.disabled = true;
-    try { await post('/api/agents/stop', { terminal }); toast(`Ended ${name || terminal}`); d.close(); onEnded?.(); }
-    catch (e) { toast(`End failed: ${e.message}`); yes.disabled = false; }
+    try {
+      const r = stop ? await stop() : await post('/api/agents/stop', { terminal });
+      toast(r?.already ? `${name || terminal} is already ending` : stop ? `Ending ${name || terminal}` : `Ended ${name || terminal}`); d.close(); onEnded?.();
+    } catch (e) {
+      toast(e.status === 404 && stop ? `${machine}’s peerlink can’t end agents from the app yet (needs 0.9.151)`
+        : e.body?.state === 'gone' ? 'It has already ended'
+        : e.status === 403 && stop ? `Ending needs the "manage" permission on ${machine}: pair again`
+        : `End failed: ${e.message}`);
+      yes.disabled = false;
+    }
   };
   acts.append(no, yes); d.append(acts);
   d.showModal();
@@ -103,9 +119,9 @@ export function endAgent(terminal, name, { toast, onEnded } = {}) {
 // A small menu for one agent: show it in herdr, or end it.
 export function agentMenu(terminal, name, opts) {
   const d = sheet('ag-menu');
-  d.append(el('h2', '', name || terminal), el('p', 'hint-l', `Terminal ${terminal}`));
+  d.append(el('h2', '', name || terminal), el('p', 'hint-l', opts.machine ? `On ${opts.machine}` : `Terminal ${terminal}`));
   const row = (label, fn, cls = '') => { const b = el('button', `ag-item ${cls}`, label); b.type = 'button'; b.onclick = () => { d.close(); fn(); }; d.append(b); };
-  row('⇱  Show in herdr (on the PC)', () => showInHerdr(terminal, opts));
+  row(`⇱  Show in herdr (on ${opts.machine || 'the PC'})`, () => showInHerdr(terminal, opts));
   row('⏻  End this agent…', () => endAgent(terminal, name, opts), 'danger');
   const acts = el('div', 'sheet-actions');
   const c = el('button', 'chip', 'Close'); c.type = 'button'; c.onclick = () => d.close();

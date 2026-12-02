@@ -364,6 +364,7 @@ function remoteTerm(link, id) {
   const label = remote.get(link)?.label || pl.machines({ all: true }).find((m) => m.link === link)?.label || link;
   return {
     label,
+    commands: () => pl.call(link, `sessions/${encodeURIComponent(id)}/commands`),
     async url(mode, cols, rows) {
       if (pl.isDirect(link)) {
         const t = await pl.call(link, `sessions/${encodeURIComponent(id)}/term/ticket`, { mode }, 'POST');
@@ -495,6 +496,9 @@ function parseHash() {
   // #/rt/<machine>/<agent id>: its live terminal (peerlink 0.9.148).
   const rt = location.hash.match(/^#\/rt\/([\w.-]{1,60})\/([\w-]{1,40})$/);
   if (rt) return { view: 'term', addr: `rt:${rt[1]}/${rt[2]}`, remote: { link: rt[1], id: rt[2] } };
+  // #/rg/<machine>/<agent id>: its git changes (peerlink 0.9.151).
+  const rg = location.hash.match(/^#\/rg\/([\w.-]{1,60})\/([\w-]{1,40})$/);
+  if (rg) return { view: 'diff', addr: `rg:${rg[1]}/${rg[2]}`, remote: { link: rg[1], id: rg[2] } };
   const m = location.hash.match(/^#\/(s|t|g|f)\/([A-Za-z0-9_-]+)/);
   if (!m) return { view: 'inbox', addr: null };
   return { view: { s: 'chat', t: 'term', g: 'diff', f: 'file' }[m[1]], addr: m[2] };
@@ -521,7 +525,15 @@ function openCurrent() {
     $('#to-chat').hidden = !claude;
     getTerm().then((t) => t.open(current.addr, label));
   }
-  if (current.view === 'diff') getDiff().then((d) => d.open(current.addr, { label: termLabel(current.addr).label }));
+  if (current.view === 'diff' && current.remote) {
+    const { link, id } = current.remote;
+    const m = remote.get(link);
+    const row = m?.sessions?.get(id);
+    const label = m?.label || link;
+    // This PC's diff takes ?commit=, peerlink's ?sha=.
+    const source = { label, get: (q) => pl.call(link, `sessions/${encodeURIComponent(id)}/diff${q.replace(/^\?commit=/, '?sha=')}`) };
+    getDiff().then((d) => d.open(current.addr, { label: `${row?.name || id} · ${label}`, source }));
+  } else if (current.view === 'diff') getDiff().then((d) => d.open(current.addr, { label: termLabel(current.addr).label }));
   if (current.view === 'file') getFiles().then((f) => f.open(current.addr));
 }
 
@@ -621,14 +633,30 @@ $('#back').addEventListener('click', goBack);
 $('#term .back').addEventListener('click', goBack);
 $('#diff .back').addEventListener('click', goBack);
 $('#file .back').addEventListener('click', goBack);
-$('#to-diff').addEventListener('click', () => chat.address && go(`#/g/${chat.address}`));
-$('#approval-diff').addEventListener('click', () => chat.address && go(`#/g/${chat.address}`));
+const toDiff = () => {
+  if (chat.remoteKey) { const [link, id] = chat.remoteKey.split('/'); go(`#/rg/${encodeURIComponent(link)}/${encodeURIComponent(id)}`); }
+  else if (chat.address) go(`#/g/${chat.address}`);
+};
+$('#to-diff').addEventListener('click', toDiff);
+$('#approval-diff').addEventListener('click', toDiff);
 $('#to-term').addEventListener('click', () => (chat.remoteKey && !chat.address ? go(`#/rt/${chat.remoteKey}`) : chat.address && go(`#/t/${chat.address}`)));
 $('#to-chat').addEventListener('click', () => (current.remote ? go(`#/r/${current.remote.link}/${current.remote.id}`) : current.addr && go(`#/s/${current.addr}`)));
 // Agents: start one (drawer), show in herdr / end (⋯ in chat and terminal headers).
 const agents = () => import('./agents.js');
 const agentOpts = () => ({ toast, onEnded: () => goBack() });
 const agentMenuFor = () => {
+  if (current.remote) {
+    const { link, id } = current.remote;
+    const m = remote.get(link);
+    const machine = m?.label || link;
+    const p = `sessions/${encodeURIComponent(id)}`;
+    agents().then((a) => a.agentMenu(id, m?.sessions?.get(id)?.name || id, {
+      ...agentOpts(), machine,
+      focus: () => pl.call(link, `${p}/focus`, {}, 'POST'),
+      stop: () => pl.call(link, `${p}/stop`, {}, 'POST'),
+    }));
+    return;
+  }
   if (!current.addr) return;
   agents().then((m) => m.agentMenu(current.addr, termLabel(current.addr).label, agentOpts()));
 };
