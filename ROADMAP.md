@@ -132,7 +132,7 @@ Spec: `docs/peerlink-app-api.md`. peerlink side built by its maintainer (0.9.144
 - [ ] Retire the "through this PC" connections (plan: `docs/retire-server.md`):
   1. [x] This PC is its peerlink pairing, server up or not (0.50)
   2. [x] Answer from the notification for every machine (service worker → that machine's peerlink) (0.51)
-  3. [ ] Quiet / Off per kind in the service worker
+  3. [x] Quiet / Off per kind in the service worker (0.52)
   4. [ ] Opt-in "Your turn" alerts from peerlink (George)
   5. [ ] Move machines off the server, then switch off its relay, hooks, hc and herdr code
   6. [ ] Side panel without the herdr layout

@@ -1154,12 +1154,24 @@ const NOTIFY_ROWS = [
   ['idle', 'Waiting idle', 'An agent finished and has sat a minute waiting'],
   ['done', 'Every finished turn', 'Each time any agent ends a turn'],
 ];
+// Kept on this phone too (localStorage, and IndexedDB for the service worker, which applies them to alerts from each
+// machine's own peerlink). This PC's server, while it runs, gets them for the alerts it sends.
+const NOTIFY_DEFAULTS = { needs: 'buzz', inbox: 'buzz', idle: 'off', done: 'off' };
+const localPrefs = () => { try { return { ...NOTIFY_DEFAULTS, ...JSON.parse(localStorage.getItem('pc.notify') || '{}') }; } catch { return { ...NOTIFY_DEFAULTS }; } };
+function keepPrefs(p) {
+  try { localStorage.setItem('pc.notify', JSON.stringify(p)); } catch {}
+  try {
+    const req = indexedDB.open('pc', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('kv');
+    req.onsuccess = () => { const db = req.result; const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(p, 'notify'); tx.oncomplete = () => db.close(); };
+  } catch {}
+}
 async function notifySheet() {
   const d = $('#notify-sheet');
   const rows = $('#notify-rows');
-  let prefs = {};
-  try { const r = await fetch('/api/notify-prefs'); if (!r.ok) throw new Error(); prefs = await r.json(); }
-  catch { toast(server === 'down' ? 'This PC’s server is off. Alerts come straight from each paired machine; these settings are on the server' : 'Couldn’t load the settings'); return; }
+  let prefs = localPrefs();
+  // The server's copy wins while it runs (set from another phone, say); none: this phone's.
+  try { const r = await fetch('/api/notify-prefs'); if (r.ok) { prefs = { ...prefs, ...(await r.json()) }; keepPrefs(prefs); } } catch {}
   const draw = () => rows.replaceChildren(...NOTIFY_ROWS.map(([k, label, hint]) => {
     const row = document.createElement('div'); row.className = 'notify-row';
     const txt = document.createElement('div'); txt.className = 'notify-txt';
@@ -1172,9 +1184,9 @@ async function notifySheet() {
       o.classList.toggle('on', prefs[k] === v); o.setAttribute('aria-pressed', String(prefs[k] === v));
       o.onclick = async () => {
         navigator.vibrate?.(8);
-        const old = prefs; prefs = { ...prefs, [k]: v }; draw();
-        try { prefs = await fetch('/api/notify-prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [k]: v }) }).then((r) => { if (!r.ok) throw new Error(); return r.json(); }); }
-        catch { prefs = old; draw(); toast('Not saved'); }
+        prefs = { ...prefs, [k]: v }; draw();
+        keepPrefs(prefs);
+        if (server !== 'down') fetch('/api/notify-prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [k]: v }) }).catch(() => {});
       };
       seg.append(o);
     }
@@ -1182,7 +1194,13 @@ async function notifySheet() {
     return row;
   }));
   draw();
-  d.querySelector('.test').onclick = async () => { const r = await fetch('/api/test-push', { method: 'POST' }).then((x) => x.json()); toast(`Sent to ${r.sent} device(s)`); };
+  d.querySelector('.test').onclick = async () => {
+    // From this PC's server while it runs; else each paired machine's peerlink sends one (push/test).
+    try { const r = await fetch('/api/test-push', { method: 'POST' }); if (r.ok) { toast(`Sent to ${(await r.json()).sent} device(s)`); return; } } catch {}
+    const ms = pl.machines({ all: true }).filter((m) => pl.isDirect(m.link) && m.status === 'active');
+    const ok = (await Promise.all(ms.map((m) => pl.call(m.link, 'push/test', {}, 'POST').then(() => m.label, () => null)))).filter(Boolean);
+    toast(ok.length ? `Test sent from ${ok.join(', ')}` : 'No machine could send a test');
+  };
   d.querySelector('.done').onclick = () => d.close();
   d.showModal();
 }
@@ -1268,6 +1286,7 @@ function loadState() {
     }
   }).catch(() => serverDown());
 }
+keepPrefs(localPrefs());
 setSessView(sessView);   // here: it draws, which needs everything above
 route();
 loadState();

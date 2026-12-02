@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.52.0
+
+- Notifications work without This PC's server (step 3 of retiring the server). Buzz / Quiet / Off per kind is kept on this phone, and the service worker applies it to alerts from each machine's own peerlink: Off hides them, Quiet shows them without sound or vibration. While the server runs it still gets the same settings for the alerts it sends. The test button falls back to each paired machine's own test alert.
+
 ## 0.51.0
 
 - Allow and Deny on alerts from any machine's own peerlink: a permission prompt's notification has the two buttons, and a tap answers straight to that machine's peerlink with this phone's pairing, app closed or not (step 2 of retiring the server). This PC's alerts get them back too, now that they come from its peerlink. Questions and plans still open the app.

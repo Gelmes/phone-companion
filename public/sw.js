@@ -37,6 +37,26 @@ self.addEventListener('push', (e) => {
   if (!p.actions?.length && d.host && d.agent && d.prompt && d.kind === 'permission') {
     p.actions = [{ action: 'allow', title: 'Allow' }, { action: 'deny', title: 'Deny' }];
   }
+  // An alert from a machine's own peerlink: this phone's Buzz / Quiet / Off for its kind (the Notifications sheet).
+  // Off still has to show something (a push must), so it shows silently and closes at once.
+  if (d.host) {
+    const kind = d.prompt ? 'needs' : d.kind === 'your_turn' ? 'idle' : d.kind === 'done' ? 'done' : 'inbox';
+    e.waitUntil(notifyPrefs().then(async (prefs) => {
+      const level = prefs[kind] || 'buzz';
+      if (level === 'off') {
+        await self.registration.showNotification(p.title || 'phone-companion', { tag: `off-${p.tag || ''}`, silent: true });
+        (await self.registration.getNotifications({ tag: `off-${p.tag || ''}` })).forEach((n) => n.close());
+        return;
+      }
+      if (level === 'quiet') p.quiet = true;
+      return show(p);
+    }));
+    return;
+  }
+  e.waitUntil(show(p));
+});
+
+function show(p) {
   const opts = {
     body: p.body || '',
     tag: p.tag,
@@ -49,8 +69,23 @@ self.addEventListener('push', (e) => {
     requireInteraction: p.type === 'approval',
     ...(p.quiet ? {} : { vibrate: p.type === 'approval' ? [40, 60, 40] : [30] }),
   };
-  e.waitUntil(self.registration.showNotification(p.title || 'phone-companion', opts));
-});
+  return self.registration.showNotification(p.title || 'phone-companion', opts);
+}
+// Buzz / Quiet / Off per kind, set in the app (IndexedDB "pc" › "kv" › "notify").
+function notifyPrefs() {
+  const def = { needs: 'buzz', inbox: 'buzz', idle: 'off', done: 'off' };
+  return new Promise((resolve) => {
+    const req = indexedDB.open('pc', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('kv');
+    req.onerror = () => resolve(def);
+    req.onsuccess = () => {
+      const db = req.result;
+      const get = db.transaction('kv').objectStore('kv').get('notify');
+      get.onsuccess = () => { resolve({ ...def, ...(get.result || {}) }); db.close(); };
+      get.onerror = () => { resolve(def); db.close(); };
+    };
+  });
+}
 
 // This phone's own pairings, mirrored by direct.js: IndexedDB "pc" › "kv" › "direct".
 function pairings() {
