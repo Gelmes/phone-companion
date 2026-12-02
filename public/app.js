@@ -238,6 +238,7 @@ function render(next, { animate = true } = {}) {
   if (animate) soundsFor(sessions, next);
   sessions = next;
   const apply = () => {
+    if (sessView === 'active') { listEl.replaceChildren(); $('#empty').hidden = true; drawActive(); return; }
     // With the server off there is no "This PC" list from it (its peerlink pairing, if any, shows below).
     listEl.replaceChildren(...(server === 'down' ? [] : grouped('local', 'This PC', next, cardFor, (s) => s.state === 'working', (s) => !!s.approval)));
     $('#empty').hidden = next.length > 0 || server === 'down';
@@ -472,6 +473,7 @@ function drawRemote() {
   // Keep focus in a half-typed question answer: skip a redraw while one has it.
   if (box.contains(document.activeElement) && document.activeElement.matches('input, textarea')) return;
   box.replaceChildren();
+  if (sessView === 'active') { drawActive(); return; }
   for (const [link, m] of remote) {
     let n;
     if (m.sessions) {
@@ -486,6 +488,63 @@ function drawRemote() {
     if (!n && !folds.has(`m:${link}`)) { const p = document.createElement('p'); p.className = 'pl-path'; p.textContent = 'No agents running.'; box.append(p); }
   }
 }
+// ---------- Active: every machine's agents in one list, most urgent first ----------
+// Needs you (a prompt), Your turn, Working, then finished in the last hour; older idle ones fold into a row at the
+// end. Each card names its machine. "By space" is the grouped view above. The choice is kept on this phone.
+let sessView = (() => { try { return localStorage.getItem('pc.sessions.view') || 'active'; } catch { return 'active'; } })();
+let showIdle = false;
+const RECENT_MS = 60 * 60_000;
+const RANK = { 'needs-approval': 0, 'needs-input': 1, working: 2, done: 3 };
+function machineTag(card, label) {
+  const t = document.createElement('span');
+  t.className = 'space machine';
+  t.textContent = label;
+  card.querySelector('.space').after(t);
+  return card;
+}
+function drawActive() {
+  const box = $('#active-list');
+  if (box.contains(document.activeElement) && document.activeElement.matches('input, textarea')) return;
+  const items = [];
+  if (server !== 'down') {
+    for (const s of sessions) items.push({ rank: RANK[s.approval ? 'needs-approval' : s.state] ?? 3, at: s.at || 0, card: () => machineTag(cardFor(s), 'This PC') });
+  }
+  for (const [link, m] of remote) {
+    if (!m.sessions) continue;
+    for (const x of m.sessions.values()) {
+      items.push({ rank: RANK[REMOTE_STATE(x)] ?? 3, at: (x.last_activity || 0) * 1000, card: () => machineTag(remoteSessionCard(link, x), m.label || link) });
+    }
+  }
+  items.sort((a, b) => a.rank - b.rank || b.at - a.at);
+  const now = Date.now();
+  const live = items.filter((i) => i.rank < 3 || now - i.at < RECENT_MS);
+  const idle = items.filter((i) => !live.includes(i));
+  const out = live.map((i) => i.card());
+  if (!items.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'No agents running.'; out.push(p); }
+  else if (!live.length && !showIdle) { const p = document.createElement('p'); p.className = 'pl-path active-quiet'; p.textContent = 'Nothing active in the last hour.'; out.push(p); }
+  if (idle.length) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip active-idle';
+    b.textContent = showIdle ? `Hide ${idle.length} idle` : `${idle.length} more idle`;
+    b.onclick = () => { showIdle = !showIdle; drawActive(); };
+    out.push(b);
+    if (showIdle) out.push(...idle.map((i) => i.card()));
+  }
+  box.replaceChildren(...out);
+}
+function setSessView(v) {
+  sessView = v;
+  try { localStorage.setItem('pc.sessions.view', v); } catch {}
+  for (const b of $('#sess-view').children) { b.classList.toggle('on', b.dataset.v === v); b.setAttribute('aria-selected', String(b.dataset.v === v)); }
+  $('#active-list').hidden = v !== 'active';
+  $('#list').hidden = v === 'active';
+  $('#remote-list').hidden = v === 'active';
+  if (v !== 'active') $('#active-list').replaceChildren();
+  render(sessions, { animate: false });
+  drawRemote();
+}
+for (const b of $('#sess-view').children) b.addEventListener('click', () => { if (sessView !== b.dataset.v) { navigator.vibrate?.(8); setSessView(b.dataset.v); } });
+
 setInterval(() => { if (tab === 'sessions' && document.visibilityState === 'visible') loadRemote(); }, 30_000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && tab === 'sessions') loadRemote(); });
 
@@ -1206,6 +1265,7 @@ function loadState() {
     }
   }).catch(() => serverDown());
 }
+setSessView(sessView);   // here: it draws, which needs everything above
 route();
 loadState();
 connect();

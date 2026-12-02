@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.49.0
+
+- Sessions tab: **Active** and **By space**. Active (the default) is every machine's agents in one list, most urgent first: needs you, then Your turn, then working, then finished in the last hour, newest first within each. Agents idle longer fold into an "N more idle" row at the end. Each card has a tag naming its machine. By space is the grouped view as before. The phone remembers which one you used.
+
 ## 0.48.1
 
 - Sessions tab: no more big gap between This PC and the next machine. The two lists used to each add their own padding there; now it's the usual spacing.

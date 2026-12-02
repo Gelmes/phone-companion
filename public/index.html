@@ -36,6 +36,10 @@
       </button>
     </header>
     <div id="sessions-pane">
+      <div id="sess-view" class="seg sess-view" role="tablist" aria-label="Sessions view">
+        <button type="button" data-v="active">Active</button><button type="button" data-v="space">By space</button>
+      </div>
+      <div id="active-list" class="list active-list" hidden></div>
       <main id="list" class="list" aria-live="polite"></main>
       <p id="empty" class="empty" hidden>No Claude sessions running in hc.</p>
       <div id="remote-list" class="list remote-list"></div>

@@ -609,3 +609,11 @@ a.ref { color: var(--working); text-decoration: underline dotted; text-underline
 
 /* Usage sheet: whose usage (This PC or a machine) */
 .u-machines { margin: 4px 0 12px; flex-wrap: wrap; }
+
+/* Sessions: Active (one list, most urgent first) or By space */
+.sess-view { max-width: 900px; margin: 12px auto 0; width: calc(100% - 24px); }
+.active-list { padding-top: 10px; }
+.active-list .space.machine { margin-left: -2px; }
+.active-idle { grid-column: 1 / -1; justify-self: center; margin-top: 4px; }
+.active-quiet { grid-column: 1 / -1; text-align: center; }
+#list[hidden], #remote-list[hidden], .active-list[hidden] { display: none; }
