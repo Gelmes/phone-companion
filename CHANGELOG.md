@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.48.1
+
+- Sessions tab: no more big gap between This PC and the next machine. The two lists used to each add their own padding there; now it's the usual spacing.
+
 ## 0.48.0
 
 - Sessions tab: machines and spaces look different at a glance. A machine is a solid banner with a computer icon and its name in larger type; a space is indented under it, its name in the purple of the cards' space tags, with a purple line down its left.

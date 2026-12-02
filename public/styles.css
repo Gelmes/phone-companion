@@ -411,7 +411,9 @@ a.chip { text-decoration: none; }
 .pl-machine-menu .sheet-actions .grow { flex: 1; }
 .pl-machine-menu .pl-rm { color: var(--deny); }
 .remote-list:empty { display: none; }
-.remote-list { margin-top: 10px; }
+/* This PC's list, then the other machines': one list's worth of gap between them, not two lists' padding. */
+.remote-list { margin-top: 0; padding-top: 12px; }
+#list:has(~ .remote-list:not(:empty)) { padding-bottom: 0; }
 .list > .pl-space-head, .list > .pl-path { grid-column: 1 / -1; }
 /* A machine's header sits above its spaces: larger, with a rule under it. */
 /* A machine: a solid banner (icon, bigger name, no caps), so it never reads like one of its spaces. */
