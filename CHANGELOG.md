@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.41.0
+
+- Shells on other machines: a machine's Agents tab now lists its plain terminals (shells, not agents) under "Shells on <machine>". Tap one to watch or drive it in the terminal view. Uses peerlink's `GET terminals` and terminal tickets (0.9.148), from the phone or through this PC.
+
 ## 0.40.0
 
 - Notification settings: the bell now opens a sheet with Buzz, Quiet or Off for each kind of alert: an agent needs you (permission, question, plan), Inbox items, an agent waiting idle, and every finished turn. The defaults buzz only for the first two. Before, every finished turn on every agent buzzed. The test alert moved into the sheet.

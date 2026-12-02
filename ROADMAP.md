@@ -127,14 +127,15 @@ Spec: `docs/peerlink-app-api.md`. peerlink side built by its maintainer (0.9.144
   but left out of the step 3 task sent to peerlink, so 0.9.146 shipped without it. Asked 2026-12-02 (t124)
 - [ ] **Step 5** — diff, commands, stop/focus done (0.39; peerlink 0.9.151); files (on hold for Marco's tap on George's task) and usage left (Marco approved all incl. stop + files 2026-12-02; peerlink t125, order diff → commands → focus/stop → files → usage): files (`GET files?path=`), diffs (`sessions/<id>/diff`), usage, slash-command
   list, stop / focus an agent — so Changes, Files, Usage, the `/` picker and End work on other machines too
-- [ ] Shells list per machine (`GET terminals`, exists in 0.9.148) to open plain shells, not only agents
+- [x] Shells list per machine (`GET terminals`, 0.9.148): on its Agents tab, opens in the terminal view (0.41)
 - [ ] Run without this PC's server: pair This PC from the phone too, phone keeps its own alert key, test with the server stopped
 - [ ] Retire the "through this PC" connections once every machine is paired from the phone
 - [ ] Renfri on peerlink 0.9.149
+- [ ] Session cards from peerlink match This PC's: last reply, "Your turn", real last activity (peerlink t130)
 
 ## Ideas, not scheduled
 - [x] Start and end agents from the phone and the desk, through herdr-app (0.14.0). Resume (claude --resume) not yet
-- [ ] Notification controls: mute a session, quiet hours, choose what pushes
+- [ ] Notification controls: choose what pushes, Buzz/Quiet/Off per kind (done, 0.40); mute a session, quiet hours (not yet)
 - [ ] Search across transcripts and peerlink messages
 - [x] Answer Claude's questions (AskUserQuestion) from the phone (0.10.0; key sequence verified on 2.1.331)
 - [ ] More from the Moshi user research (below)

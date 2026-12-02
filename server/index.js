@@ -506,6 +506,8 @@ async function plRoute(p, req, res, url, pl) {
     const { to, text, kind } = await readBody(req);
     return relay(await pl.call('POST', 'send', { to, text, kind: kind === 'task' ? 'task' : 'message' }));
   }
+  // Every live terminal on that machine, shells too (peerlink 0.9.148).
+  if (p === 'terminals' && get) return relay(await pl.call('GET', 'terminals'));
   if (p === 'peers' && get) {
     // Add the hc terminal each agent runs in, so the phone can open its chat.
     const r = await pl.call('GET', 'peers');

@@ -592,3 +592,7 @@ a.ref { color: var(--working); text-decoration: underline dotted; text-underline
 .seg { display: inline-flex; flex: none; border: 1px solid var(--line, #2a3140); border-radius: 999px; overflow: hidden; }
 .seg button { font: inherit; font-size: 13px; padding: 7px 11px; border: 0; background: transparent; color: inherit; opacity: .7; cursor: pointer; }
 .seg button.on { background: var(--accent, #4f7cff); color: #fff; opacity: 1; }
+
+/* Another machine's plain shells, under its agents */
+.pl-shells { margin-top: 18px; display: grid; gap: 4px; }
+.pl-shells .ws-name { margin-bottom: 4px; }

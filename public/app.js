@@ -360,19 +360,21 @@ function remoteChat(link, id) {
 }
 // A session's live terminal on another machine. Paired from the phone: a one-use ticket from that machine, then the
 // socket straight to it. Through this PC: this server opens it with its own pairing and relays the frames.
-function remoteTerm(link, id) {
+// shell: a plain terminal (GET terminals), by its terminal id, not an agent's session.
+function remoteTerm(link, id, { shell = false } = {}) {
   const label = remote.get(link)?.label || pl.machines({ all: true }).find((m) => m.link === link)?.label || link;
+  const kind = shell ? 'terminals' : 'sessions';
   return {
-    label,
-    commands: () => pl.call(link, `sessions/${encodeURIComponent(id)}/commands`),
+    label, shell,
+    ...(shell ? {} : { commands: () => pl.call(link, `sessions/${encodeURIComponent(id)}/commands`) }),
     async url(mode, cols, rows) {
       if (pl.isDirect(link)) {
-        const t = await pl.call(link, `sessions/${encodeURIComponent(id)}/term/ticket`, { mode }, 'POST');
+        const t = await pl.call(link, `${kind}/${encodeURIComponent(id)}/term/ticket`, { mode }, 'POST');
         const base = pl.machines({ all: true }).find((m) => m.link === link).url.replace(/^http/, 'ws');
         return `${base}${t.path}?ticket=${encodeURIComponent(t.ticket)}&cols=${cols}&rows=${rows}`;
       }
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      return `${proto}://${location.host}/api/plterm/${encodeURIComponent(link)}/sessions/${encodeURIComponent(id)}?mode=${mode}&cols=${cols}&rows=${rows}`;
+      return `${proto}://${location.host}/api/plterm/${encodeURIComponent(link)}/${kind}/${encodeURIComponent(id)}?mode=${mode}&cols=${cols}&rows=${rows}`;
     },
   };
 }
@@ -498,6 +500,9 @@ function parseHash() {
   // #/rt/<machine>/<agent id>: its live terminal (peerlink 0.9.148).
   const rt = location.hash.match(/^#\/rt\/([\w.-]{1,60})\/([\w-]{1,40})$/);
   if (rt) return { view: 'term', addr: `rt:${rt[1]}/${rt[2]}`, remote: { link: rt[1], id: rt[2] } };
+  // #/rts/<machine>/<terminal id>: a plain shell on another machine (peerlink 0.9.148).
+  const rts = location.hash.match(/^#\/rts\/([\w.-]{1,60})\/([\w%.@-]{1,120})$/);
+  if (rts) { const id = decodeURIComponent(rts[2]); return { view: 'term', addr: `rts:${rts[1]}/${id}`, remote: { link: rts[1], id, shell: true } }; }
   // #/rg/<machine>/<agent id>: its git changes (peerlink 0.9.151).
   const rg = location.hash.match(/^#\/rg\/([\w.-]{1,60})\/([\w-]{1,40})$/);
   if (rg) return { view: 'diff', addr: `rg:${rg[1]}/${rg[2]}`, remote: { link: rg[1], id: rg[2] } };
@@ -517,7 +522,12 @@ function termLabel(addr) {
 function openCurrent() {
   if (current.view === 'chat' && current.remote) openRemoteChat();
   else if (current.view === 'chat') chat.open(current.addr, sessions.find((s) => s.terminal === current.addr));
-  if (current.view === 'term' && current.remote) {
+  if (current.view === 'term' && current.remote?.shell) {
+    const { link, id } = current.remote;
+    $('#to-chat').hidden = true;
+    const src = remoteTerm(link, id, { shell: true });
+    getTerm().then((t) => t.open(current.addr, `Shell · ${src.label}`, src));
+  } else if (current.view === 'term' && current.remote) {
     const { link, id } = current.remote;
     const row = remote.get(link)?.sessions?.get(id);
     $('#to-chat').hidden = false;

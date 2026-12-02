@@ -21,14 +21,35 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
   // Each machine keeps its own lists, so switching machines shows that machine's at once (refreshed
   // behind it) and never the one you just left. null = not loaded yet.
   const byMachine = new Map();
-  const my = (k = machine()) => { if (!byMachine.has(k)) byMachine.set(k, { peers: null, tasks: null }); return byMachine.get(k); };
+  const my = (k = machine()) => { if (!byMachine.has(k)) byMachine.set(k, { peers: null, tasks: null, shells: null }); return byMachine.get(k); };
   let showClosed = false;
   const open = new Set();     // expanded agent ids
   let composeFor = null;      // agent id with the message box open
 
   async function loadPeers() {
     const s = my();   // the machine asked, even if you switch away before it answers
+    const shells = local() ? null : loadShells(s);
     try { s.peers = (await api('peers')).peers || []; } catch (e) { toast(`peerlink: ${e.message}`); s.peers ??= []; }
+    await shells;
+  }
+  // Another machine's plain shells (its agents are the cards above); This PC's are in the drawer.
+  async function loadShells(s) {
+    try { s.shells = ((await api('terminals')).terminals || []).filter((t) => t.kind !== 'claude' && !t.agent); }
+    catch { s.shells ??= []; }
+  }
+  function shellsSection() {
+    const list = my().shells;
+    if (local() || !list?.length) return null;
+    const sec = el('div', 'pl-shells');
+    sec.append(el('div', 'ws-name', `Shells on ${machineLabel()}`));
+    for (const t of list) {
+      const b = el('button', 'ws-term');
+      b.type = 'button';
+      b.append(el('span', 'dot'), el('span', 'n', t.name || t.id), el('span', 'k', [t.kind, (t.cwd || '').split(/[\\/]/).pop()].filter(Boolean).join(' · ')));
+      b.onclick = () => go(`#/rts/${encodeURIComponent(machine())}/${encodeURIComponent(t.id)}`);
+      sec.append(b);
+    }
+    return sec;
   }
   // File paths in task text and notes open in the file viewer. A relative path is taken from
   // the folder of the agent who wrote it (looked up by name among the running agents).
@@ -393,7 +414,8 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
       box.append(top);
     }
     if (!my().peers) { box.append(el('p', 'empty', `Loading ${machineLabel()}’s agents…`)); loadPeers().then(() => rerender()); return box; }
-    if (!my().peers.length) { box.append(el('p', 'empty', 'No agents running.')); return box; }
+    const shells = shellsSection();
+    if (!my().peers.length) { box.append(el('p', 'empty', 'No agents running.')); if (shells) box.append(shells); return box; }
     // Group by space; the lead first, then busy agents, then by name. A folded space shows only its header.
     const spaces = new Map();
     for (const a of my().peers) { const k = a.space || 'default'; if (!spaces.has(k)) spaces.set(k, []); spaces.get(k).push(a); }
@@ -404,6 +426,7 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
       list.sort((x, y) => (!!y.leads - !!x.leads) || (y.busy - x.busy) || x.name.localeCompare(y.name));
       for (const a of list) box.append(agentCard(a));
     }
+    if (shells) box.append(shells);
     return box;
   }
 

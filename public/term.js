@@ -489,6 +489,7 @@ export function createTerm({ toast }) {
     drawCommands();
     cmdSheet.showModal();
     try {
+      if (remote && !remote.commands) throw new Error('Slash commands are for Claude agents, not shells');
       if (remote?.commands) {
         try { cmdData = await remote.commands(); }
         catch (e) { throw new Error(e.status === 404 ? `${remote.label}’s peerlink can’t list them yet (needs 0.9.151)` : e.message); }
@@ -526,7 +527,7 @@ export function createTerm({ toast }) {
       $('#term-title').textContent = label || addr;
       if (address !== addr) { disconnect(); term.reset(); address = addr; retry = 0; cmdData = null; }
       remote = src; fatal = false;
-      $('#term-more').hidden = false;   // this PC's agent menu, or (src) the other machine's via its peerlink
+      $('#term-more').hidden = !!src?.shell;   // this PC's agent menu, or (src) the other machine's via its peerlink; none for a shell
       wantOpen = true;
       // Wait for layout (the view was just un-hidden), then measure, fit and attach.
       requestAnimationFrame(() => requestAnimationFrame(() => {
