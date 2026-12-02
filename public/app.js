@@ -323,8 +323,8 @@ function remoteSession(d) {
 const heardRemote = new Set();
 // A transcript event from a machine: to the chat, when that session is open.
 function remoteTranscript(d) {
-  const sid = d.session || d.id;
-  if (chat.remoteKey && chat.remoteKey === `${d.link}/${sid}`) chat.remoteEvent(d);
+  if (!chat.remoteKey) return;
+  if ([d.id, d.session, d.sid].some((x) => x && chat.remoteKey === `${d.link}/${x}`)) chat.remoteEvent(d);
 }
 // A session on another machine, as a chat (peerlink step 3).
 function remoteChat(link, id) {

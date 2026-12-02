@@ -7,6 +7,13 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.31.1 — 2026-12-01
+
+- Other machines' chats follow peerlink 0.9.146's final shapes: a session that ended says so; a reply refused
+  because a prompt is waiting says to answer it first; /clear or a long gap reloads the chat; an open chat
+  loads again every 10 minutes so its live updates keep coming. Tested end to end against 0.9.146.
+- Slash commands in this PC's chats show their arguments again (`/model opus`, not `/model`).
+
 ## 0.31.0 — 2026-12-01
 
 - **Chat with sessions on other machines** (peerlink step 3, ready ahead of it). Tapping another machine's session

@@ -31,7 +31,7 @@ function cleanUserText(text) {
   let t = stripReminders(text);
   const hc = t.match(/^<hc from="([^"]+)">([\s\S]*?)<\/hc>$/);
   if (hc) t = hc[2].trim();
-  const cmd = t.match(/<command-name>([^<]*)<\/command-name>[\s\S]*?(?:<command-args>([^<]*)<\/command-args>)?/);
+  const cmd = t.match(/<command-name>([^<]*)<\/command-name>(?:[\s\S]*?<command-args>([^<]*)<\/command-args>)?/);
   if (cmd) t = `${cmd[1]} ${cmd[2] || ''}`.trim();
   t = t.replace(/<\/?local-command-stdout>/g, '').trim();
   const note = t.match(/^<task-notification>[\s\S]*?<summary>([\s\S]*?)<\/summary>/);

@@ -325,7 +325,13 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
     if (remote) {
       try { await remote.type(text); } catch (e) {
         bubble.classList.add('failed'); play('error');
-        toast(e.status === 404 ? `${remote.label}’s peerlink can’t take replies yet (needs its chat update)` : e.status === 403 ? `Replying needs the "drive" permission on ${remote.label}: pair again (⋯ in the side panel)` : `Not sent — tap the message to retry (${e.message})`);
+        const st = e.body?.state;
+        toast(e.status === 404 ? `${remote.label}’s peerlink can’t take replies yet (needs its chat update)`
+          : e.status === 403 ? `Replying needs the "drive" permission on ${remote.label}: pair again (⋯ in the side panel)`
+          : st === 'prompt' ? 'It’s waiting on a prompt: answer that first, then tap the message to send it'
+          : st === 'gone' ? 'This session has ended'
+          : st === 'no-terminal' ? `It has no terminal on ${remote.label} to type into`
+          : `Not sent — tap the message to retry (${e.message})`);
       }
       return;
     }
@@ -530,27 +536,36 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
     }
     if (first) onInit({ start: 0, items: added, exact: true }); else if (added.length || patched.length) onDelta({ added, patched });
   }
+  // peerlink 0.9.146: { items, cursor, reset?, gap? }. Each load also (re)subscribes this app to the session's
+  // `transcript` events for 15 minutes, from the cursor it returned.
   async function remoteLoad(first) {
     const mine = remote;
     if (first) connState('Loading the chat…');
     try {
       const d = await mine.load(first ? null : cursor);
       if (remote !== mine) return;
+      // A new session in that terminal (/clear, resume), or more new items than one load holds: start over.
+      if (!first && (d.reset || d.gap)) return remoteLoad(true);
+      if (first) { seen.clear(); nodes.clear(); }
       if (d.cursor != null) cursor = d.cursor;
       connState('');
       remoteItems(d.items, first);
     } catch (e) {
       if (remote !== mine) return;
-      if (e.status === 404 && !e.body?.error?.match?.(/session|agent/i)) connState(`${mine.label}’s peerlink can’t show this chat yet (it needs the chat update). Replies may still work.`);
+      if (e.status === 404 && !e.body?.state) connState(`${mine.label}’s peerlink can’t show this chat yet (it needs the chat update). Replies may still work.`);
+      else if (e.status === 409 && e.body?.state === 'gone') connState('This session has ended.');
       else connState(`Couldn’t load the chat: ${e.message}`, true);
     }
   }
-  // From the machine's stream: { session|id, items|item, cursor }.
+  // From the machine's stream: { id, session, sid, items, cursor, reset? }.
   function remoteEvent(d) {
     if (!remote) return;
+    if (d.reset) return remoteLoad(true);
     if (d.cursor != null) cursor = d.cursor;
     remoteItems(d.items || (d.item ? [d.item] : []), false);
   }
+  // Events stop 15 minutes after the last load: while a chat is open, load again (from the cursor) every 10.
+  setInterval(() => { if (remote && !view.hidden && document.visibilityState === 'visible') remoteLoad(false); }, 10 * 60_000);
   document.addEventListener('visibilitychange', () => {
     // The stream may have dropped while the phone slept: catch up from the cursor.
     if (remote && document.visibilityState === 'visible' && !view.hidden) remoteLoad(false);
