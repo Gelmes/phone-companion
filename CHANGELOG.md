@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.46.0
+
+- Agent cards (machine tabs › Agents) are tidier: the buttons show only when you tap a card open, next to its role, folder and branch. They're now **Chat** and **Edit**. Message is gone, since the chat does the same and is quick to go in and out of. An agent you can't open a chat with from here (one on a third machine, seen through a link) keeps Message.
+
 ## 0.45.0
 
 - Machine tabs › Agents: agents on other machines now have **Open chat**, as This PC's do. It opens the chat through that machine's peerlink.

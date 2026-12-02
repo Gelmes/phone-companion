@@ -112,25 +112,29 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
       card.append(more);
     }
 
-    const acts = el('div', 'pl-acts');
-    // This PC: its hc terminal's chat. Another machine: the chat through its peerlink, by agent id (#/r/...).
-    // An agent that only shows here through a link to a third machine (a.remote) has no chat from this one.
-    const chatTo = a.terminal ? `#/s/${a.terminal}`
-      : !local() && !a.remote && (a.agent || a.id) ? `#/r/${encodeURIComponent(machine())}/${encodeURIComponent(a.agent || a.id)}` : null;
-    if (chatTo) {
-      const b = el('button', 'chip', 'Open chat'); b.type = 'button';
-      b.onclick = (e) => { e.stopPropagation(); go(chatTo); };
-      acts.append(b);
+    // Expanded only (tap the card): Chat and Edit. This PC: its hc terminal's chat. Another machine: the chat
+    // through its peerlink, by agent id (#/r/...). An agent seen here only through a link to a third machine
+    // (a.remote) has no chat from this one, so it keeps Message.
+    if (open.has(a.id)) {
+      const acts = el('div', 'pl-acts');
+      const chatTo = a.terminal ? `#/s/${a.terminal}`
+        : !local() && !a.remote && (a.agent || a.id) ? `#/r/${encodeURIComponent(machine())}/${encodeURIComponent(a.agent || a.id)}` : null;
+      if (chatTo) {
+        const b = el('button', 'chip', 'Chat'); b.type = 'button';
+        b.onclick = (e) => { e.stopPropagation(); go(chatTo); };
+        acts.append(b);
+      } else {
+        const msg = el('button', 'chip', composeFor === a.id ? 'Cancel' : 'Message'); msg.type = 'button';
+        msg.onclick = (e) => { e.stopPropagation(); composeFor = composeFor === a.id ? null : a.id; rerender(true); };
+        acts.append(msg);
+      }
+      if (!a.remote) {
+        const ed = el('button', 'chip', 'Edit'); ed.type = 'button'; ed.title = 'Rename, role, space, lead, clear context';
+        ed.onclick = (e) => { e.stopPropagation(); editMenu(a); };
+        acts.append(ed);
+      }
+      card.append(acts);
     }
-    const msg = el('button', 'chip', composeFor === a.id ? 'Cancel' : 'Message'); msg.type = 'button';
-    msg.onclick = (e) => { e.stopPropagation(); composeFor = composeFor === a.id ? null : a.id; rerender(true); };
-    acts.append(msg);
-    if (!a.remote) {
-      const ed = el('button', 'chip', 'Edit'); ed.type = 'button'; ed.title = 'Rename, role, space, lead, clear context';
-      ed.onclick = (e) => { e.stopPropagation(); editMenu(a); };
-      acts.append(ed);
-    }
-    card.append(acts);
 
     if (composeFor === a.id) card.append(composeBox(a));
     card.onclick = (e) => {
