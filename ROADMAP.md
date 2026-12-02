@@ -128,7 +128,7 @@ Spec: `docs/peerlink-app-api.md`. peerlink side built by its maintainer (0.9.144
 - [x] **Step 5** — diff, commands, stop/focus (0.39; peerlink 0.9.151); usage (0.42; peerlink 0.9.153); files (0.43; peerlink 0.9.154) (Marco approved all incl. stop + files 2026-12-02; peerlink t125, order diff → commands → focus/stop → files → usage): files (`GET files?path=`), diffs (`sessions/<id>/diff`), usage, slash-command
   list, stop / focus an agent — so Changes, Files, Usage, the `/` picker and End work on other machines too
 - [x] Shells list per machine (`GET terminals`, 0.9.148): on its Agents tab, opens in the terminal view (0.41)
-- [ ] Run without this PC's server: pair This PC from the phone too, phone keeps its own alert key, test with the server stopped
+- [ ] Run without this PC's server: app side done (0.44): starts and runs on the phone's own pairings with the server off, This PC paired both ways shows once, one source of alerts, key kept on the phone. Left: Marco's real test with the server stopped
 - [ ] Retire the "through this PC" connections once every machine is paired from the phone
 - [ ] Renfri on peerlink 0.9.149
 - [ ] Session cards from peerlink match This PC's: last reply, "Your turn", real last activity (peerlink t130)

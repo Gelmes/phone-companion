@@ -3,7 +3,7 @@
 // peerlinks.json ([{id, label, url}]); each machine's token sits in its own peerlink-<id>.json.
 import fs from 'node:fs';
 import path from 'node:path';
-import { STATE_DIR } from './store.js';
+import { STATE_DIR, settings } from './store.js';
 import { makePeerClient } from './peerclient.js';
 
 const FILE = path.join(STATE_DIR, 'peerlinks.json');
@@ -13,6 +13,10 @@ const save = (l) => { fs.writeFileSync(FILE + '.tmp', JSON.stringify(l, null, 2)
 
 export function makePeerLinks({ push, broadcast }) {
   const local = makePeerClient({ push, broadcast });
+  // This PC paired from the phone too, and its peerlink alerts the phone itself: kept apart, since
+  // peerlinks.json lists only the other machines.
+  const localPrefs = settings('local-link.json', { selfPush: false });
+  if (localPrefs.get().selfPush) local.link.selfPush = true;
   const clients = new Map([['local', local]]);
   for (const l of load()) clients.set(l.id, makePeerClient({ push, broadcast, link: l }));
 
@@ -94,10 +98,10 @@ export function makePeerLinks({ push, broadcast }) {
   // start again when it stops.
   function setSelfPush(id, on) {
     const c = clients.get(id);
-    if (!c || id === 'local') throw Object.assign(new Error('no such machine'), { status: 404 });
+    if (!c) throw Object.assign(new Error('no such machine'), { status: 404 });
     if (!!c.link.selfPush === !!on) return { ok: true };
     if (on) c.link.selfPush = true; else delete c.link.selfPush;
-    save(list());
+    if (id === 'local') localPrefs.set({ selfPush: !!on }); else save(list());
     console.log(`[pl] machine ${id}: ${on ? 'pushes itself, ours off' : 'our pushes back on'}`);
     return { ok: true };
   }

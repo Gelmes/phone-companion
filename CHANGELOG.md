@@ -7,6 +7,13 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.44.0
+
+- Runs without this PC's server. If the server is off or unreachable, the app still opens (from its cache) and works on the machines this phone paired with itself: their sessions, chats, terminals, Changes, files and alerts. This PC included, once it's paired from the phone too. The app looks for the server every 15 s and switches back when it returns. A server that stops while the app is open is noticed too.
+- This PC paired both ways (through its server and from the phone, matched by host name) shows once. While the server is up its "This PC" stays, since it has more (hooks, herdr). With the server off, the phone's own pairing takes over.
+- Alerts for This PC come from one place. Once its peerlink alerts the phone itself, the server stops sending its own "needs you" alerts for This PC; idle and finished-turn alerts, if switched on, still come from the server. Those peerlink alerts open the chat when tapped but have no Allow/Deny buttons.
+- The bell works with the server off, using the alert key this phone keeps.
+
 ## 0.43.0
 
 - Files on other machines (peerlink 0.9.154, read-only): file paths in another machine's chat open in the file viewer, from that machine. So do the Changes view's Open buttons and its Files tab. Browse folders, view text, Markdown and images, open PDFs, download the rest. Only the folders that machine lets apps read (its agents' folders by default); secrets are never served. Older peerlinks, and "Files for apps" switched off, say so.

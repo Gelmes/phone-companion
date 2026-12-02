@@ -232,12 +232,15 @@ function soundsFor(prev, next) {
   heard = ids;
 }
 
+// This PC's server: 'checking', 'up', or 'down' (off or unreachable: the app runs on its own pairings).
+let server = 'checking';
 function render(next, { animate = true } = {}) {
   if (animate) soundsFor(sessions, next);
   sessions = next;
   const apply = () => {
-    listEl.replaceChildren(...grouped('local', 'This PC', next, cardFor, (s) => s.state === 'working', (s) => !!s.approval));
-    $('#empty').hidden = next.length > 0;
+    // With the server off there is no "This PC" list from it (its peerlink pairing, if any, shows below).
+    listEl.replaceChildren(...(server === 'down' ? [] : grouped('local', 'This PC', next, cardFor, (s) => s.state === 'working', (s) => !!s.approval)));
+    $('#empty').hidden = next.length > 0 || server === 'down';
   };
   const inboxVisible = !$('#inbox').hidden;
   // A list update moves cards only; never while a page slide is running (it would reuse it), and
@@ -611,7 +614,9 @@ function route() {
   if (at) {
     const host = decodeURIComponent(at[1]).toLowerCase(), agent = decodeURIComponent(at[2]);
     const hostOf = (m) => { try { return new URL(m.url).hostname.toLowerCase().split('.')[0]; } catch { return ''; } };
-    const m = pl.machines().find((x) => x.link !== 'local' && (hostOf(x) === host || String(x.label || '').toLowerCase() === host));
+    // A shown machine first; else a pairing folded into its twin (This PC paired from the phone too).
+    const match = (x) => x.link !== 'local' && (hostOf(x) === host || String(x.label || '').toLowerCase() === host);
+    const m = pl.machines().find(match) || pl.machines({ all: true }).find((x) => x.status === 'active' && match(x));
     history.replaceState(null, '', '#/');
     if (m && agent !== '-') { go(`#/r/${encodeURIComponent(m.link)}/${encodeURIComponent(agent)}`); return; }
     if (m) showMachine(m.link);
@@ -966,7 +971,9 @@ function showPairing(code) {
 }
 
 // ---------- live connection ----------
+let stopLive = null;   // closes the current stream and drops its listeners (a new connect replaces it)
 function connect() {
+  stopLive?.();
   const es = new EventSource('/api/events');
   es.addEventListener('sessions', (e) => render(JSON.parse(e.data)));
   es.addEventListener('workspaces', (e) => { workspaces = JSON.parse(e.data); renderDrawer(); });
@@ -982,25 +989,38 @@ function connect() {
   es.addEventListener('pl-transcript', (e) => remoteTranscript(JSON.parse(e.data)));
   es.addEventListener('pl-inbox', (e) => pl.setInbox(JSON.parse(e.data)));
   // (Re)connected: catch up on peerlink messages that arrived while we were away.
-  es.onopen = () => { $('#conn').classList.add('live'); pl.load(); };
-  es.onerror = () => $('#conn').classList.remove('live');
+  es.onopen = () => { $('#conn').classList.add('live'); if (server === 'down') loadState(); pl.load(); };
+  es.onerror = () => {
+    $('#conn').classList.remove('live');
+    // The stream dropped: is the server gone (stopped, or the proxy answering for it)? Then run without it.
+    if (server === 'up') fetch('/api/state').then((r) => { if (r.status >= 500) serverDown(); }, () => serverDown());
+  };
   // Battery: no sockets while hidden; push wakes us instead. Leaving also detaches the
   // terminal, so the desk gets its size back.
+  let back = null;
   const onVis = () => {
     if (document.visibilityState !== 'hidden') return;
     es.close(); chat.close(); termMod?.close();
     $('#conn').classList.remove('live');
     document.removeEventListener('visibilitychange', onVis);
-    const back = () => {
+    back = () => {
       if (document.visibilityState !== 'visible') return;
       document.removeEventListener('visibilitychange', back);
       connect();
       openCurrent();
+      if (server === 'down') loadState();   // maybe it's back
     };
     document.addEventListener('visibilitychange', back);
   };
   document.addEventListener('visibilitychange', onVis);
+  stopLive = () => {
+    es.close();
+    document.removeEventListener('visibilitychange', onVis);
+    if (back) document.removeEventListener('visibilitychange', back);
+  };
 }
+// While the server is off: look for it every 15 s (an error answer ends a browser's own stream retries).
+let downTimer = null;
 
 // ---------- push ----------
 function b64ToBytes(b64) {
@@ -1073,7 +1093,8 @@ async function notifySheet() {
   const d = $('#notify-sheet');
   const rows = $('#notify-rows');
   let prefs = {};
-  try { prefs = await fetch('/api/notify-prefs').then((r) => r.json()); } catch { toast('Couldn’t load the settings'); return; }
+  try { const r = await fetch('/api/notify-prefs'); if (!r.ok) throw new Error(); prefs = await r.json(); }
+  catch { toast(server === 'down' ? 'This PC’s server is off. Alerts come straight from each paired machine; these settings are on the server' : 'Couldn’t load the settings'); return; }
   const draw = () => rows.replaceChildren(...NOTIFY_ROWS.map(([k, label, hint]) => {
     const row = document.createElement('div'); row.className = 'notify-row';
     const txt = document.createElement('div'); txt.className = 'notify-txt';
@@ -1143,19 +1164,44 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
   if (e.data?.type === 'navigate' && e.data.hash) go(e.data.hash);
 });
 
+// The server is off (or the tailnet proxy answers for it): run on the phone's own pairings. Alerts keep coming
+// from each machine's peerlink; the bell uses the alert key this phone keeps.
+function serverDown() {
+  if (server === 'down') return;
+  server = 'down';
+  clearInterval(downTimer);
+  downTimer = setInterval(() => { if (document.visibilityState === 'visible') loadState(); }, 15_000);
+  render([], { animate: false });
+  pl.setStatus({ link: 'local', status: 'down' });
+  try { const v = JSON.parse(localStorage.getItem('pc.vapid') || 'null'); if (v?.publicKey) setupPush(v.publicKey).catch(() => {}); } catch {}
+  const own = pl.machines().filter((m) => m.link !== 'local');
+  toast(own.length ? 'This PC’s server is off: showing the machines this phone pairs with itself' : 'Offline: this PC’s server isn’t reachable');
+}
+// (Re)load from the server: on start, and when its stream comes back after being off.
+function loadState() {
+  return fetch('/api/state').then(async (r) => {
+    if (r.status >= 500) return serverDown();   // the proxy in front of a stopped server
+    const st = await r.json();
+    if (r.status === 403 && st.error === 'pending') return showPairing(st.code);
+    // No device cookie at all (page came from the cache): ask for one, then start over, once.
+    if (r.status === 401) {
+      let tried = false; try { tried = sessionStorage.getItem('pc.pair') === '1'; sessionStorage.setItem('pc.pair', '1'); } catch {}
+      if (!tried) { await fetch('/', { headers: { 'X-PC-Pair': '1' }, cache: 'no-store' }); return location.reload(); }
+      return toast('Not paired: reload the page');
+    }
+    try { sessionStorage.removeItem('pc.pair'); } catch {}
+    const was = server;
+    server = 'up';
+    showVersion(st);
+    render(st.sessions || [], { animate: false });
+    setupPush(st.vapidKey);
+    if (was === 'down') {
+      clearInterval(downTimer); downTimer = null;
+      toast('This PC’s server is back');
+      connect();   // its stream ended on the error; a new one brings This PC's peerlink status (and the tab) back
+    }
+  }).catch(() => serverDown());
+}
 route();
-fetch('/api/state').then(async (r) => {
-  const st = await r.json();
-  if (r.status === 403 && st.error === 'pending') return showPairing(st.code);
-  // No device cookie at all (page came from the cache): ask for one, then start over, once.
-  if (r.status === 401) {
-    let tried = false; try { tried = sessionStorage.getItem('pc.pair') === '1'; sessionStorage.setItem('pc.pair', '1'); } catch {}
-    if (!tried) { await fetch('/', { headers: { 'X-PC-Pair': '1' }, cache: 'no-store' }); return location.reload(); }
-    return toast('Not paired: reload the page');
-  }
-  try { sessionStorage.removeItem('pc.pair'); } catch {}
-  showVersion(st);
-  render(st.sessions || [], { animate: false });
-  setupPush(st.vapidKey);
-}).catch(() => toast('Offline'));
+loadState();
 connect();

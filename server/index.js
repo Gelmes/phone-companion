@@ -164,7 +164,12 @@ setInterval(() => { for (const res of clients) res.write(': ping\n\n'); sessions
 // ---------- notifications ----------
 const closeNotification = (tag) => push.send({ type: 'close', tag }, { urgency: 'normal', ttl: 60 }).catch(() => {});
 
+// This PC's own peerlink alerts the phone for its agents' prompts (the phone paired it directly): don't send ours
+// too. Idle and finished-turn alerts (opt-in) stay ours; peerlink doesn't send those.
+const localPushes = () => !!links.get('local')?.link?.selfPush;
+
 function notifyApproval(a) {
+  if (localPushes()) return Promise.resolve();
   // A question or a plan: no Allow/Deny buttons, tapping opens the session.
   if (a.kind && a.kind !== 'permission') {
     return push.send({
@@ -216,7 +221,7 @@ async function handleHook(ev) {
           const a = sessions.addApproval({ terminal: t, sessionId: ev.session_id, tool: null, summary: ev.message || '' });
           await notifyApproval(a);
         } else {
-          await push.send({ type: 'alert', title: `Needs permission · ${path.basename(ev.cwd || '')}`, body: ev.message || '', tag: `session-${ev.session_id}` }, { kind: 'needs' });
+          if (!localPushes()) await push.send({ type: 'alert', title: `Needs permission · ${path.basename(ev.cwd || '')}`, body: ev.message || '', tag: `session-${ev.session_id}` }, { kind: 'needs' });
         }
         return;
       }
