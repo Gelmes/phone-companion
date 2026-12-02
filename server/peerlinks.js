@@ -76,6 +76,20 @@ export function makePeerLinks({ push, broadcast }) {
     return clients.get(id).info();
   }
 
+  // A new name for a machine you added (the pairing stays).
+  function setLabel(id, label) {
+    const name = String(label || '').trim().slice(0, 40);
+    if (id === 'local') throw Object.assign(new Error('this PC keeps its name'), { status: 400 });
+    const c = clients.get(id);
+    if (!c) throw Object.assign(new Error('no such machine'), { status: 404 });
+    if (!name) throw Object.assign(new Error('give it a name'), { status: 400 });
+    if ([...clients.values()].some((x) => x !== c && x.link.label.toLowerCase() === name.toLowerCase())) throw Object.assign(new Error('a machine has that name already'), { status: 409 });
+    c.link.label = name;
+    save(list());
+    broadcast('pl-links', infos());
+    return c.info();
+  }
+
   // The phone found this machine pushing to it itself (peerlink 0.9.147, paired from the phone too): stop ours, or
   // start again when it stops.
   function setSelfPush(id, on) {
@@ -88,5 +102,5 @@ export function makePeerLinks({ push, broadcast }) {
     return { ok: true };
   }
 
-  return { local, get: (id) => clients.get(id || 'local'), infos, add, remove, setUrl, setSelfPush };
+  return { local, get: (id) => clients.get(id || 'local'), infos, add, remove, setUrl, setSelfPush, setLabel };
 }

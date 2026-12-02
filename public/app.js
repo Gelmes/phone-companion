@@ -60,6 +60,7 @@ const pl = createPeerlink({
   // A machine paired straight from this phone: its sessions and messages arrive here, not over the server's SSE.
   onSession: (d) => remoteSession(d),
   onTranscript: (d) => remoteTranscript(d),
+  pushSetup: (link, o) => directPush(link, o),
   onMessage: (m) => { if (m.needs_answer && m.state !== 'answered') play('message'); },
 });
 // One tab per peerlink machine. Alone, this PC's tab is just "Peerlink".
@@ -921,34 +922,41 @@ async function vapidPair() {
     return v;
   } catch { return null; }
 }
-async function directPush(link) {
-  if (Notification.permission !== 'granted' || !('serviceWorker' in navigator)) return;
-  const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
-  if (!sub) return;
+// Returns { text, canSetUp, sends } for the machine's ⋯ menu; check: only report, change nothing.
+async function directPush(link, { check = false } = {}) {
   const label = pl.machines({ all: true }).find((m) => m.link === link)?.label || link;
+  const fail = (text, canSetUp = true) => ({ text, canSetUp, sends: false });
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return fail('This browser can’t receive alerts.', false);
+  if (Notification.permission !== 'granted') return fail('Alerts are off on this phone: turn them on with the bell at the top first.', false);
+  const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(() => r(null), 5000))]);
+  if (!reg) return fail('The app’s background worker isn’t running: close and reopen the app.', true);
+  const sub = await reg.pushManager.getSubscription();
+  if (!sub) return fail('This phone has no alert subscription yet: tap the bell at the top.', false);
   const twin = pl.twinOf(link);
   const selfPush = (on) => { if (twin) fetch(`/api/pl/links/${encodeURIComponent(twin)}/selfpush`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) }).catch(() => {}); };
   const me = await pl.call(link, 'me');
-  if (!me.push) return;                                      // older peerlink: no pushes of its own
-  if (me.push.sends && me.push.key_ok && me.push.subscribed) { selfPush(true); return; }
+  if (!me.push) return fail(`${label}’s peerlink is too old to send alerts itself (needs 0.9.147).`, false);
+  if (me.push.sends && me.push.key_ok && me.push.subscribed) { selfPush(true); return { text: `${label} sends alerts to this phone itself.`, canSetUp: false, sends: true }; }
   const k = await pl.call(link, 'push/key');
-  if (!k.can_send) { selfPush(false); return; }               // no `cryptography` there: the server keeps pushing
+  if (!k.can_send) { selfPush(false); return fail(`${label} can’t send alerts itself (its Python lacks “cryptography”)${twin ? '; this PC sends them for it' : ''}.`, false); }
   const v = await vapidPair();
-  if (!v) return;
+  if (!v) return fail('Couldn’t get the alert key from this PC’s server: open the app while the server is up.');
+  if (check) return fail(k.publicKey === v.publicKey ? `${label} has the key; this phone isn’t subscribed yet.` : `Not set up: ${label} doesn’t send alerts to this phone yet.`);
   if (k.publicKey !== v.publicKey) {
-    toast(`Tap Allow on ${label}’s screen so it can send alerts to this phone`);
+    toast(`Press OK on ${label}’s screen so it can send alerts to this phone`);
     try { await pl.call(link, 'push/key', v, 'POST'); }
-    catch (e) { toast(e.body?.step_up ? `${label} didn’t allow alerts` : `Alerts from ${label}: ${e.message}`); return; }
+    catch (e) { return fail(e.body?.step_up ? `${label} didn’t allow it (Cancel, or nobody pressed OK within a minute).` : `${label}: ${e.message}`); }
   }
   const r = await pl.call(link, 'push/subscribe', { subscription: sub.toJSON() }, 'POST');
   selfPush(!!r.sends);
   if (r.sends) toast(`${label} now sends alerts to this phone itself`);
+  return r.sends ? { text: `${label} sends alerts to this phone itself.`, canSetUp: false, sends: true } : fail(`${label} took the subscription but isn’t sending (${r.why || 'no reason given'}).`);
 }
 async function directPushAll() {
   for (const m of pl.machines({ all: true })) {
     if (!pl.isDirect(m.link) || m.status !== 'active' || pushDone.has(m.link)) continue;
     pushDone.add(m.link);   // once per app start; a failure tries again next time
-    directPush(m.link).catch((e) => console.warn('[push] direct', m.link, e.message));
+    directPush(m.link).then((r) => console.log('[push]', m.link, r.text), (e) => console.warn('[push] direct', m.link, e.message));
   }
 }
 

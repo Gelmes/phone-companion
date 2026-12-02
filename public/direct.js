@@ -174,6 +174,17 @@ export function createDirect({ onStatus, onEvent, onList }) {
     return info(m);
   }
 
+  function setLabel(id, label) {
+    const m = machines.get(id);
+    const name = String(label || '').trim().slice(0, 40);
+    if (!m) throw new Error('no such machine');
+    if (!name) throw new Error('give it a name');
+    m.label = name;
+    save();
+    onList?.();
+    return info(m);
+  }
+
   function remove(id) {
     closeStream(id);
     clearTimeout(timers.get(id));
@@ -191,7 +202,7 @@ export function createDirect({ onStatus, onEvent, onList }) {
   return {
     list: () => [...machines.values()].map(info),
     has: (id) => machines.has(id),
-    call, pair, remove, setUrl,
+    call, pair, remove, setUrl, setLabel,
     start() { for (const id of machines.keys()) check(id); },
   };
 }

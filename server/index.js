@@ -706,6 +706,10 @@ const server = http.createServer(async (req, res) => {
       if (p === 'links' && req.method === 'POST') {
         try { return send(res, 200, await links.add(await readBody(req))); } catch (e) { return send(res, e.status || 500, { error: e.message }); }
       }
+      const lb = p.match(/^links\/([\w-]{1,40})\/label$/);
+      if (lb && req.method === 'POST') {
+        try { return send(res, 200, links.setLabel(lb[1], (await readBody(req)).label)); } catch (e) { return send(res, e.status || 500, { error: e.message }); }
+      }
       const sp = p.match(/^links\/([\w-]{1,40})\/selfpush$/);
       if (sp && req.method === 'POST') {
         try { return send(res, 200, links.setSelfPush(sp[1], !!(await readBody(req)).on)); } catch (e) { return send(res, e.status || 500, { error: e.message }); }

@@ -31,7 +31,7 @@ const LOCAL = 'local';
 const keyOf = (m) => `${m.link || LOCAL}:${m.id}`;
 const pre = (link) => (link && link !== LOCAL ? `@${encodeURIComponent(link)}/` : '');
 
-export function createPeerlink({ toast, onBadge, onMachines, onSession, onTranscript, onMessage, go, openFile }) {
+export function createPeerlink({ toast, onBadge, onMachines, onSession, onTranscript, onMessage, go, openFile, pushSetup }) {
   // Relative paths in an agent's message are relative to that agent's folder.
   const openFrom = (m) => (p, line) => openFile?.(/^([A-Za-z]:[\\/]|~|\/)/.test(p) || !m.from_cwd ? p : `${m.from_cwd}\\${p}`, null, line);
   const root = $('#pl');
@@ -573,6 +573,10 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
     d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
     d.addEventListener('close', () => d.remove());
     d.innerHTML = `<h2></h2><p class="hint-l st"></p>
+      <h3 class="pl-mm-h">Name</h3>
+      <div class="pl-url-row"><input class="ag-q pl-name" maxlength="40" autocomplete="off"><button type="button" class="chip pl-name-save" disabled>Save</button></div>
+      <div class="pl-alerts" hidden><h3 class="pl-mm-h">Alerts</h3>
+      <div class="pl-url-row"><p class="hint-l pl-alerts-st">Checking…</p><button type="button" class="chip pl-alerts-go" hidden>Set up alerts</button></div></div>
       <h3 class="pl-mm-h">Address</h3>
       <div class="pl-url-row"><input class="ag-q pl-addr" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false"><button type="button" class="chip pl-addr-save" disabled>Save</button></div>
       <p class="hint-l">If its peerlink moved (a new port after Set up HTTPS, say): the pairing stays.</p>
@@ -586,6 +590,33 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
     q('.st').textContent = [m.url, m.status === 'active' ? 'connected' : m.status].filter(Boolean).join(' · ');
     const inp = q('.pl-invite'), go = q('.go'), err = q('.pl-add-err');
     const addr = q('.pl-addr'), addrSave = q('.pl-addr-save');
+    // Name: yours to choose; the pairing stays.
+    const nm = q('.pl-name'), nmSave = q('.pl-name-save');
+    nm.value = m.label || '';
+    if (local) { nm.disabled = true; nm.title = 'This PC keeps its name'; }
+    nm.addEventListener('input', () => { nmSave.disabled = local || !nm.value.trim() || nm.value.trim() === m.label; });
+    nmSave.onclick = async () => {
+      nmSave.disabled = true; err.hidden = true;
+      try {
+        if (direct.has(id)) direct.setLabel(id, nm.value);
+        else { const r = await api(`links/${encodeURIComponent(id)}/label`, { label: nm.value }); links.set(id, { ...links.get(id), ...r }); }
+        q('h2').textContent = nm.value.trim();
+        onMachines?.(); render();
+        toast(`Renamed to ${nm.value.trim()}`);
+      } catch (e) { err.textContent = e.message; err.hidden = false; nmSave.disabled = false; }
+    };
+    // Alerts (paired from this phone): whether this machine pushes to the phone itself, and setting that up.
+    if (direct.has(id) && pushSetup) {
+      const box = q('.pl-alerts'), st = q('.pl-alerts-st'), btn = q('.pl-alerts-go');
+      box.hidden = false;
+      const show = (r) => { st.textContent = r.text; btn.hidden = !r.canSetUp; };
+      pushSetup(id, { check: true }).then(show, (e) => show({ text: e.message, canSetUp: true }));
+      btn.onclick = async () => {
+        btn.disabled = true; st.textContent = `Setting up… if it asks, press OK on ${m.label || id}’s screen.`;
+        try { show(await pushSetup(id)); } catch (e) { show({ text: e.message, canSetUp: true }); }
+        btn.disabled = false;
+      };
+    }
     addr.value = m.url || '';
     if (local) { addr.disabled = true; addr.title = 'This PC’s peerlink'; }
     addr.addEventListener('input', () => { addrSave.disabled = local || !addr.value.trim() || addr.value.trim() === m.url; });
