@@ -582,3 +582,13 @@ a.ref { color: var(--working); text-decoration: underline dotted; text-underline
 @media (prefers-reduced-motion: reduce) { .swipe-in-l, .swipe-in-r { animation: none; } }
 
 .link-btn[hidden], .icon-btn[hidden] { display: none; }
+
+/* Notifications sheet: one row per kind of alert, Buzz / Quiet / Off */
+.notify-rows { display: grid; gap: 14px; margin: 10px 0 6px; }
+.notify-row { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.notify-txt { display: grid; gap: 2px; min-width: 0; }
+.notify-txt b { font-weight: 600; }
+.notify-txt span { font-size: 13px; opacity: .65; }
+.seg { display: inline-flex; flex: none; border: 1px solid var(--line, #2a3140); border-radius: 999px; overflow: hidden; }
+.seg button { font: inherit; font-size: 13px; padding: 7px 11px; border: 0; background: transparent; color: inherit; opacity: .7; cursor: pointer; }
+.seg button.on { background: var(--accent, #4f7cff); color: #fff; opacity: 1; }

@@ -39,6 +39,15 @@ export function loadConfig() {
   return cfg;
 }
 
+// A small JSON-backed settings object (notification levels): defaults filled in, saved on set.
+export function settings(name, defaults) {
+  let v = { ...defaults, ...readJson(name, {}) };
+  return {
+    get: () => v,
+    set(patch) { v = { ...v, ...patch }; writeJson(name, v); return v; },
+  };
+}
+
 // Small JSON-backed collections (devices, push subscriptions).
 export function collection(name) {
   let items = readJson(name, []);

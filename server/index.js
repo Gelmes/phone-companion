@@ -171,7 +171,7 @@ function notifyApproval(a) {
       type: 'approval',
       title: `${a.kind === 'plan' ? 'Plan to approve' : 'Question'} · ${sessions.terminalLabel(a.terminal)}`,
       body: a.summary, tag: `approval-${a.terminal}`, data: { terminal: a.terminal },
-    });
+    }, { kind: 'needs' });
   }
   return push.send({
     type: 'approval',
@@ -180,7 +180,7 @@ function notifyApproval(a) {
     tag: `approval-${a.terminal}`,
     data: { approvalId: a.id, terminal: a.terminal },
     actions: [{ action: 'allow', title: 'Allow' }, { action: 'deny', title: 'Deny' }],
-  });
+  }, { kind: 'needs' });
 }
 
 // Answered somewhere other than the phone (desk keyboard): drop the phone prompt.
@@ -216,7 +216,7 @@ async function handleHook(ev) {
           const a = sessions.addApproval({ terminal: t, sessionId: ev.session_id, tool: null, summary: ev.message || '' });
           await notifyApproval(a);
         } else {
-          await push.send({ type: 'alert', title: `Needs permission · ${path.basename(ev.cwd || '')}`, body: ev.message || '', tag: `session-${ev.session_id}` });
+          await push.send({ type: 'alert', title: `Needs permission · ${path.basename(ev.cwd || '')}`, body: ev.message || '', tag: `session-${ev.session_id}` }, { kind: 'needs' });
         }
         return;
       }
@@ -227,7 +227,8 @@ async function handleHook(ev) {
         body: ev.message || 'Claude is waiting for you',
         tag: `session-${t || ev.session_id}`,
         data: { terminal: t },
-      });
+      // An MCP server asking for input is a request; Claude's "waiting for your input" after a minute idle is not.
+      }, { kind: type === 'elicitation_dialog' ? 'needs' : 'idle' });
       return;
     }
     case 'Stop': {
@@ -240,7 +241,7 @@ async function handleHook(ev) {
         body: text ? text.slice(0, 240) : 'Turn complete',
         tag: `session-${t || ev.session_id}`,
         data: { terminal: t },
-      }, { urgency: 'normal' });
+      }, { urgency: 'normal', kind: 'done' });
       return;
     }
     case 'UserPromptSubmit':
@@ -704,6 +705,10 @@ const server = http.createServer(async (req, res) => {
     // machine's peerlink then pushes to the same subscription). Paired devices only, like everything under /api.
     if (url.pathname === '/api/push/vapid' && req.method === 'GET') {
       return send(res, 200, { publicKey: cfg.vapid.publicKey, privateKey: cfg.vapid.privateKey, subject: cfg.vapid.subject });
+    }
+    if (url.pathname === '/api/notify-prefs') {
+      if (req.method === 'POST') return send(res, 200, push.setPrefs(await readBody(req)));
+      return send(res, 200, push.prefs());
     }
     if (url.pathname === '/api/test-push' && req.method === 'POST') {
       const r = await push.send({ type: 'alert', title: 'phone-companion', body: 'Push works. ✓', tag: 'test' });

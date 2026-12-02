@@ -1034,6 +1034,45 @@ async function directPushAll() {
   }
 }
 
+// Notifications: per kind of alert, Buzz / Quiet / Off (kept by this PC's server, which sends them).
+const NOTIFY_ROWS = [
+  ['needs', 'Agent needs you', 'A permission, a question or a plan to approve'],
+  ['inbox', 'Inbox', 'Questions, tasks and approvals waiting for you in peerlink'],
+  ['idle', 'Waiting idle', 'An agent finished and has sat a minute waiting'],
+  ['done', 'Every finished turn', 'Each time any agent ends a turn'],
+];
+async function notifySheet() {
+  const d = $('#notify-sheet');
+  const rows = $('#notify-rows');
+  let prefs = {};
+  try { prefs = await fetch('/api/notify-prefs').then((r) => r.json()); } catch { toast('Couldn’t load the settings'); return; }
+  const draw = () => rows.replaceChildren(...NOTIFY_ROWS.map(([k, label, hint]) => {
+    const row = document.createElement('div'); row.className = 'notify-row';
+    const txt = document.createElement('div'); txt.className = 'notify-txt';
+    const b = document.createElement('b'); b.textContent = label;
+    const h = document.createElement('span'); h.textContent = hint;
+    txt.append(b, h);
+    const seg = document.createElement('div'); seg.className = 'seg';
+    for (const [v, name] of [['buzz', 'Buzz'], ['quiet', 'Quiet'], ['off', 'Off']]) {
+      const o = document.createElement('button'); o.type = 'button'; o.textContent = name;
+      o.classList.toggle('on', prefs[k] === v); o.setAttribute('aria-pressed', String(prefs[k] === v));
+      o.onclick = async () => {
+        navigator.vibrate?.(8);
+        const old = prefs; prefs = { ...prefs, [k]: v }; draw();
+        try { prefs = await fetch('/api/notify-prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [k]: v }) }).then((r) => { if (!r.ok) throw new Error(); return r.json(); }); }
+        catch { prefs = old; draw(); toast('Not saved'); }
+      };
+      seg.append(o);
+    }
+    row.append(txt, seg);
+    return row;
+  }));
+  draw();
+  d.querySelector('.test').onclick = async () => { const r = await fetch('/api/test-push', { method: 'POST' }).then((x) => x.json()); toast(`Sent to ${r.sent} device(s)`); };
+  d.querySelector('.done').onclick = () => d.close();
+  d.showModal();
+}
+
 async function setupPush(vapidKey) {
   const btn = $('#push');
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
@@ -1045,11 +1084,11 @@ async function setupPush(vapidKey) {
     return sub;
   };
   if (Notification.permission === 'granted') {
-    await subscribe();
     btn.hidden = false;
     btn.classList.add('on');
-    btn.setAttribute('aria-label', 'Send a test alert'); btn.title = 'Send a test alert';
-    btn.onclick = async () => { navigator.vibrate?.(10); const r = await fetch('/api/test-push', { method: 'POST' }).then((x) => x.json()); toast(`Sent to ${r.sent} device(s)`); };
+    btn.setAttribute('aria-label', 'Notification settings'); btn.title = 'Notification settings';
+    btn.onclick = () => { navigator.vibrate?.(10); notifySheet(); };
+    await subscribe();
   } else if (Notification.permission !== 'denied') {
     btn.hidden = false;
     btn.onclick = async () => {

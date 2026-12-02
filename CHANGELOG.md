@@ -7,6 +7,12 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.40.0
+
+- Notification settings: the bell now opens a sheet with Buzz, Quiet or Off for each kind of alert: an agent needs you (permission, question, plan), Inbox items, an agent waiting idle, and every finished turn. The defaults buzz only for the first two. Before, every finished turn on every agent buzzed. The test alert moved into the sheet.
+- New approvals in peerlink's Inbox (a start, a schedule, a release) now notify too. Before, only questions and tasks did.
+- An MCP server asking for input counts as "needs you"; Claude's idle "waiting for your input" is "Waiting idle".
+
 ## 0.39.1
 
 - Cards for sessions on machines paired directly now show the agent's space, as This PC's cards do.

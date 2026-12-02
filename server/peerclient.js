@@ -142,7 +142,7 @@ export function makePeerClient({ push, broadcast: send, link = { id: 'local', la
 
   function onEvent(event, id, data) {
     let d; try { d = JSON.parse(data); } catch { return; }
-    if (event === 'inbox') { inbox = d.items || d; broadcast('pl-inbox', inbox); return; }
+    if (event === 'inbox') { inbox = d.items || d; broadcast('pl-inbox', inbox); approvalPush(inbox); return; }
     if (event === 'update') { broadcast('pl-update', d); return; }
     if (event === 'session') { broadcast('pl-session', d); promptPush(d); return; }
     if (event === 'transcript') { broadcast('pl-transcript', d); return; }
@@ -170,7 +170,7 @@ export function makePeerClient({ push, broadcast: send, link = { id: 'local', la
       body: String(row.prompt.summary || '').replace(/\s+/g, ' ').slice(0, 180),
       tag: `pl-prompt-${link.id}-${row.id}`,
       data: { hash: '#/' },
-    }).catch((e) => console.warn('[peerlink] push failed', e.message));
+    }, { kind: 'needs' }).catch((e) => console.warn('[peerlink] push failed', e.message));
   }
 
   function notify(m) {
@@ -183,7 +183,29 @@ export function makePeerClient({ push, broadcast: send, link = { id: 'local', la
       body, tag: `pl-${link.id}-${m.id}`,
       data: { hash: link.id === 'local' ? '#/pl' : `#/pl/${encodeURIComponent(link.id)}`, plMessage: m.id, plLink: link.id, plOptions: opts },
       actions: opts.map((o, i) => ({ action: `opt${i}`, title: o.slice(0, 30) })),
-    }).catch((e) => console.warn('[peerlink] push failed', e.message));
+    }, { kind: 'inbox' }).catch((e) => console.warn('[peerlink] push failed', e.message));
+  }
+
+  // A new approval in that machine's Inbox (a start, a schedule, a release): questions and tasks come as
+  // messages (notify), approvals only here. The first list after connecting only notes what's open.
+  let seenApprovals = null;
+  function approvalPush(items) {
+    if (link.selfPush || !Array.isArray(items)) return;
+    const now = items.filter((i) => i.kind === 'approval' && !i.pairing).map((i) => i);
+    const first = !seenApprovals;
+    const was = seenApprovals || new Set();
+    seenApprovals = new Set(now.map((i) => i.id));
+    if (first) return;
+    for (const i of now) {
+      if (was.has(i.id)) continue;
+      push.send({
+        type: 'alert',
+        title: `${link.id === 'local' ? '' : `[${link.label}] `}${i.who || 'peerlink'} needs your approval`,
+        body: String(i.title || i.text || '').replace(/\s+/g, ' ').slice(0, 180),
+        tag: `pl-${link.id}-${i.id}`,
+        data: { hash: link.id === 'local' ? '#/pl' : `#/pl/${encodeURIComponent(link.id)}` },
+      }, { kind: 'inbox' }).catch((e) => console.warn('[peerlink] push failed', e.message));
+    }
   }
 
   // ---------- answering ----------

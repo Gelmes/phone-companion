@@ -34,13 +34,14 @@ self.addEventListener('push', (e) => {
   const opts = {
     body: p.body || '',
     tag: p.tag,
-    renotify: true,
+    renotify: !p.quiet,
+    silent: !!p.quiet,   // "Quiet" in Notifications: shows, without sound or vibration
     data: p.data || {},
     icon: '/icons/icon-192.png',
     badge: '/icons/badge-96.png',
     actions: p.actions || [],
     requireInteraction: p.type === 'approval',
-    vibrate: p.type === 'approval' ? [40, 60, 40] : [30],
+    ...(p.quiet ? {} : { vibrate: p.type === 'approval' ? [40, 60, 40] : [30] }),
   };
   e.waitUntil(self.registration.showNotification(p.title || 'phone-companion', opts));
 });
