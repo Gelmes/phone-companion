@@ -287,7 +287,9 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
       box.innerHTML = '<h2>Waiting for approval</h2><p>On <b class="nm"></b>, open the peerlink web UI Inbox and approve <b>Pair the app "phone-companion"</b>, if it shows this code:</p><div class="pair-code"></div>';
       $('.pair-code', box).textContent = s.code || '';
     } else if (st === 'down') {
-      box.innerHTML = local
+      box.innerHTML = local && s.serverOff
+        ? '<h2>This PC’s server is off</h2><p>This connection goes through phone-companion’s server on this PC, which isn’t running. Machines paired from this phone keep working, This PC too if you paired it. This comes back by itself when the server does.</p>'
+        : local
         ? '<h2>peerlink is not running</h2><p>The peerlink daemon on the desk is not answering. This tab comes back by itself when it does.</p>'
         : '<h2>Can’t reach <span class="nm"></span></h2><p>Nothing answers at <code class="url"></code>. Check that the machine is on, its peerlink is running, and the tunnel or Tailscale address is right. Over Tailscale, its peerlink (0.9.121 or later) needs this network under <b>client_remote_nets</b> in its web UI settings. This comes back by itself when it answers.</p>';
     } else if (st === 'off') {

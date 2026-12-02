@@ -765,7 +765,7 @@ function renderDrawer() {
     b.querySelector('.n').textContent = m.label || m.link;
     // Paired both ways: say which pairing each row is, and which one the tab uses.
     const twin = !!pl.twinOf(m.link);
-    b.querySelector('.k').textContent = [STATUS[m.status] || m.status || '', twin && (m.direct ? 'from this phone' : 'through this PC'), twin && tabs.has(m.link) && 'tab'].filter(Boolean).join(' · ');
+    b.querySelector('.k').textContent = [m.status === 'down' && m.serverOff ? 'server off' : STATUS[m.status] || m.status || '', twin && (m.direct ? 'from this phone' : 'through this PC'), twin && tabs.has(m.link) && 'tab'].filter(Boolean).join(' · ');
     b.addEventListener('click', () => { closeDrawer(); if (current.view !== 'inbox') go('#/'); showMachine(m.link); });
     // ⋯: pair again (e.g. for more permissions) or remove it.
     const more = document.createElement('button');
@@ -1172,7 +1172,7 @@ function serverDown() {
   clearInterval(downTimer);
   downTimer = setInterval(() => { if (document.visibilityState === 'visible') loadState(); }, 15_000);
   render([], { animate: false });
-  pl.setStatus({ link: 'local', status: 'down' });
+  pl.setStatus({ link: 'local', status: 'down', serverOff: true });
   try { const v = JSON.parse(localStorage.getItem('pc.vapid') || 'null'); if (v?.publicKey) setupPush(v.publicKey).catch(() => {}); } catch {}
   const own = pl.machines().filter((m) => m.link !== 'local');
   toast(own.length ? 'This PC’s server is off: showing the machines this phone pairs with itself' : 'Offline: this PC’s server isn’t reachable');
@@ -1197,6 +1197,7 @@ function loadState() {
     setupPush(st.vapidKey);
     if (was === 'down') {
       clearInterval(downTimer); downTimer = null;
+      pl.setStatus({ link: 'local', status: 'checking', serverOff: false });   // its stream sends the real status next
       toast('This PC’s server is back');
       connect();   // its stream ended on the error; a new one brings This PC's peerlink status (and the tab) back
     }

@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.44.1
+
+- With this PC's server off, its connection says "server off" (side panel) and "This PC's server is off" (its tab) instead of "can't reach". Machines paired from the phone, This PC included, keep working meanwhile.
+
 ## 0.44.0
 
 - Runs without this PC's server. If the server is off or unreachable, the app still opens (from its cache) and works on the machines this phone paired with itself: their sessions, chats, terminals, Changes, files and alerts. This PC included, once it's paired from the phone too. The app looks for the server every 15 s and switches back when it returns. A server that stops while the app is open is noticed too.
