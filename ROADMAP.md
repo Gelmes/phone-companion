@@ -129,8 +129,14 @@ Spec: `docs/peerlink-app-api.md`. peerlink side built by its maintainer (0.9.144
   list, stop / focus an agent — so Changes, Files, Usage, the `/` picker and End work on other machines too
 - [x] Shells list per machine (`GET terminals`, 0.9.148): on its Agents tab, opens in the terminal view (0.41)
 - [x] Run without this PC's server (0.44): starts and runs on the phone's own pairings with the server off, This PC paired both ways shows once, one source of alerts, key kept on the phone. tested by Marco with the server stopped 2026-12-02 (direct pairings, This PC included, kept working)
-- [ ] Retire the "through this PC" connections once every machine is paired from the phone
-- [ ] Renfri on peerlink 0.9.149
+- [ ] Retire the "through this PC" connections (plan: `docs/retire-server.md`):
+  1. [ ] This PC is its peerlink pairing, server up or not
+  2. [ ] Answer from the notification for every machine (service worker → that machine's peerlink)
+  3. [ ] Quiet / Off per kind in the service worker
+  4. [ ] Opt-in "Your turn" alerts from peerlink (George)
+  5. [ ] Move machines off the server, then switch off its relay, hooks, hc and herdr code
+  6. [ ] Side panel without the herdr layout
+- [x] Renfri on peerlink 0.9.155 (2026-12-02)
 - [x] Session cards from peerlink match This PC's: last reply, "Your turn", real last activity (0.47; peerlink 0.9.155)
 
 ## Ideas, not scheduled
