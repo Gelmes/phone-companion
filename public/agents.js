@@ -18,11 +18,11 @@ function sheet(cls) {
 }
 
 // "New agent": pick a folder, Claude or a shell, an optional first message, and where it goes.
-export function openStartSheet({ toast, onStarted, places = true, kinds = true, title = 'New agent' } = {}) {
+export function openStartSheet({ toast, onStarted, places = true, kinds = true, title } = {}) {
   const d = sheet('ag-start');
   d.innerHTML = `
     <h2></h2>
-    <div class="ag-kind seg" ${kinds ? '' : 'hidden'}><button type="button" data-k="claude" class="on">Claude</button><button type="button" data-k="shell">Shell</button></div>
+    <div class="ag-kind seg" ${kinds ? '' : 'hidden'}><button type="button" data-k="claude" class="on">Claude agent</button><button type="button" data-k="shell">Shell</button></div>
     <input type="search" class="ag-q" placeholder="Folder: type to filter, or a full path" autocomplete="off">
     <div class="ag-folders"></div>
     <textarea class="ag-task" rows="2" placeholder="First message (optional)"></textarea>
@@ -32,12 +32,17 @@ export function openStartSheet({ toast, onStarted, places = true, kinds = true, 
     <p class="hint-l ag-note">Starts in the herdr window on the PC, so it has a tab there too. Without the herdr window open, it runs in hc only.</p>
     <div class="sheet-actions"><button type="button" class="chip cancel">Cancel</button><button type="button" class="chip go" disabled>Start</button></div>`;
   const $ = (s) => d.querySelector(s);
-  $('h2').textContent = title;
   let kind = 'claude', place = 'tab', folder = null, list = [];
   const segPick = (sel, attr, set) => d.querySelectorAll(`${sel} button`).forEach((b) => b.addEventListener('click', () => {
     d.querySelectorAll(`${sel} button`).forEach((x) => x.classList.toggle('on', x === b)); set(b.dataset[attr]);
   }));
-  segPick('.ag-kind', 'k', (v) => { kind = v; $('.ag-task').hidden = v !== 'claude'; });
+  // The title and Start button say what starts: Claude or a plain shell.
+  const label = () => {
+    $('h2').textContent = title || (kind === 'shell' ? 'New shell' : 'New agent');
+    if (!$('.go').textContent.endsWith('…')) $('.go').textContent = kind === 'shell' ? 'Start shell' : 'Start agent';
+  };
+  segPick('.ag-kind', 'k', (v) => { kind = v; $('.ag-task').hidden = v !== 'claude'; label(); });
+  label();
   segPick('.ag-place', 'p', (v) => { place = v; });
   const draw = () => {
     const q = $('.ag-q').value.trim().toLowerCase();
@@ -66,7 +71,7 @@ export function openStartSheet({ toast, onStarted, places = true, kinds = true, 
       if (r.note) setTimeout(() => toast(r.note), 2600);
       d.close();
       if (r.terminal) onStarted?.(r.terminal, kind);
-    } catch (e) { toast(`Start failed: ${e.message}`); $('.go').disabled = false; $('.go').textContent = 'Start'; }
+    } catch (e) { toast(`Start failed: ${e.message}`); $('.go').disabled = false; $('.go').textContent = ''; label(); }
   };
   d.showModal();
   fetch('/api/agents/folders').then((r) => r.json()).then((f) => { list = f; draw(); }).catch(() => toast('Could not list folders'));

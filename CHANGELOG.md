@@ -7,6 +7,11 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.23.1 — 2026-12-01
+
+- The side panel's button is now **＋ Agent / Shell**. Its sheet's switch reads "Claude agent | Shell", and the title and
+  Start button follow it ("New shell" / "Start shell").
+
 ## 0.23.0 — 2026-12-01
 
 - Agents page: each space folds and unfolds by tapping its name, so you can keep only the spaces you care about open.
