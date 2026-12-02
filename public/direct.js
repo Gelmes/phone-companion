@@ -1,0 +1,183 @@
+// Machines this phone pairs with itself: the app calls that machine's peerlink directly
+// (https://<machine>.ts.net:7899, peerlink 0.9.143+ "Set up HTTPS with Tailscale"), with its own token,
+// and no phone-companion server in between. Step 1 of docs/peerlink-app-api.md.
+//
+// Kept in this phone's localStorage: [{ id, label, url, token, lastId }]. The token is this phone's
+// own pairing with that daemon (name pc-phone-xxxx), apart from any server's.
+//
+// Not here yet: notifications with the app closed (peerlink step 2c). A machine paired only this way
+// is quiet while the app is closed.
+const KEY = 'pc.direct';
+const NAME_KEY = 'pc.direct.name';
+
+const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } };
+const write = (list) => { try { localStorage.setItem(KEY, JSON.stringify(list)); } catch {} };
+
+// One name per phone, so pairing again replaces this phone's pairing and nothing else's.
+function appName() {
+  try {
+    let n = localStorage.getItem(NAME_KEY);
+    if (!n) {
+      const r = crypto.getRandomValues(new Uint8Array(3));
+      n = `pc-phone-${[...r].map((b) => b.toString(36).padStart(2, '0')).join('').slice(0, 5)}`;
+      localStorage.setItem(NAME_KEY, n);
+    }
+    return n;
+  } catch { return 'pc-phone'; }
+}
+
+export const isDirectUrl = (u) => /^https:\/\//i.test(String(u || '').trim());
+
+// Invite link -> { base, invite, host }. Accepts https://host:port/pair?invite=pli_…&host=NAME.
+export function parseInvite(text) {
+  const s = String(text || '').trim();
+  try {
+    const u = new URL(s);
+    return { base: `${u.protocol}//${u.host}`, invite: u.searchParams.get('invite') || '', host: u.searchParams.get('host') || u.hostname.split('.')[0] };
+  } catch { return null; }
+}
+
+export function createDirect({ onStatus, onEvent, onList }) {
+  const machines = new Map(read().map((m) => [m.id, { ...m, status: 'checking' }]));
+  const streams = new Map();   // id -> AbortController
+  const timers = new Map();
+  const save = () => write([...machines.values()].map(({ id, label, url, token, lastId }) => ({ id, label, url, token, lastId })));
+  const info = (m) => ({ link: m.id, label: m.label, url: m.url, status: m.status, direct: true });
+
+  function setStatus(m, status, extra = {}) {
+    const was = m.status;
+    m.status = status;
+    Object.assign(m, extra);
+    if (was !== status) onStatus?.(info(m));
+  }
+
+  async function call(id, method, path, body, { timeout = 15_000 } = {}) {
+    const m = machines.get(id);
+    if (!m?.token) throw Object.assign(new Error('not paired'), { status: 409 });
+    let r;
+    try {
+      r = await fetch(`${m.url}/api/client/${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${m.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(timeout),
+      });
+    } catch (e) {
+      if (e.name !== 'TimeoutError') setStatus(m, 'down');
+      throw Object.assign(new Error(`${m.label} isn’t reachable`), { status: 502 });
+    }
+    const b = await r.json().catch(() => ({}));
+    if (r.status === 401) { setStatus(m, 'unpaired'); m.token = ''; save(); }
+    else if (r.status === 403 && b.status) setStatus(m, b.status);
+    else if (r.status === 403 && /another address/i.test(b.error || '')) { setStatus(m, 'unpaired'); m.token = ''; save(); }
+    if (!r.ok) throw Object.assign(new Error(b.error || `HTTP ${r.status}`), { body: b, status: r.status });
+    return b;
+  }
+
+  // ---------- the stream: one per machine, fetch-read (EventSource can't send the token) ----------
+  function closeStream(id) { streams.get(id)?.abort(); streams.delete(id); }
+  async function openStream(id) {
+    const m = machines.get(id);
+    if (!m?.token || streams.has(id)) return;
+    const ctl = new AbortController();
+    streams.set(id, ctl);
+    try {
+      const after = m.lastId ? `?after=${encodeURIComponent(m.lastId)}` : '';
+      const r = await fetch(`${m.url}/api/client/stream${after}`, { headers: { Authorization: `Bearer ${m.token}`, Accept: 'text/event-stream' }, signal: ctl.signal });
+      if (!r.ok) throw new Error(`stream ${r.status}`);
+      setStatus(m, 'active');
+      const rd = r.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { value, done } = await rd.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n\n')) >= 0) {
+          const block = buf.slice(0, i); buf = buf.slice(i + 2);
+          let event = 'message', data = '';
+          for (const line of block.split('\n')) {
+            if (line.startsWith('event:')) event = line.slice(6).trim();
+            else if (line.startsWith('data:')) data += line.slice(5).trimStart();
+          }
+          if (!data) continue;
+          let d; try { d = JSON.parse(data); } catch { continue; }
+          if (event === 'message' && d.id && Number(String(d.id).replace(/\D/g, '')) > Number(String(m.lastId || '').replace(/\D/g, '') || 0)) { m.lastId = d.id; save(); }
+          onEvent?.(id, event, d);
+        }
+      }
+    } catch (e) {
+      if (ctl.signal.aborted) return;
+    }
+    if (streams.get(id) === ctl) streams.delete(id);
+    // Dropped (daemon restart, phone asleep): check again soon.
+    schedule(id, 3000);
+  }
+
+  function schedule(id, ms) {
+    clearTimeout(timers.get(id));
+    timers.set(id, setTimeout(() => check(id), ms));
+  }
+  async function check(id) {
+    const m = machines.get(id);
+    if (!m) return;
+    if (!m.token) { setStatus(m, 'unpaired'); return; }
+    try {
+      const me = await call(id, 'GET', 'me', null, { timeout: 8000 });
+      setStatus(m, me.status || 'active');
+      if (m.status === 'active') openStream(id);
+    } catch { /* status set by call() */ }
+    schedule(id, m.status === 'active' ? 60_000 : 10_000);
+  }
+
+  // Pair with an invite (https link). Returns the machine's info, or throws with peerlink's error.
+  async function pair(text, label) {
+    const p = parseInvite(text);
+    if (!p || !isDirectUrl(p.base)) throw new Error('That isn’t an https invite link');
+    if (!p.invite) throw new Error('The link has no invite in it: make one in that machine’s peerlink (Setup › Invite an app)');
+    const body = { name: appName(), invite: p.invite, scopes: ['drive'], origin: location.origin };
+    let r;
+    try {
+      r = await fetch(`${p.base}/api/client/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
+      if (r.status === 400) {   // an older daemon without the drive scope
+        delete body.scopes;
+        r = await fetch(`${p.base}/api/client/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
+      }
+    } catch { throw new Error(`Can’t reach ${p.base}: is HTTPS set up in that machine’s peerlink (Setup › Set up HTTPS with Tailscale)?`); }
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok || !b.token) throw new Error(b.error || `pairing failed (${r.status})`);
+    // One entry per address: pairing again replaces it.
+    let m = [...machines.values()].find((x) => x.url === p.base);
+    if (!m) { m = { id: `d-${p.host.toLowerCase().replace(/[^a-z0-9-]/g, '') || 'pc'}`, status: 'checking' }; while (machines.has(m.id)) m.id += 'x'; }
+    Object.assign(m, { label: (label || '').trim() || m.label || p.host, url: p.base, token: b.token, lastId: m.lastId || '' });
+    machines.set(m.id, m);
+    save();
+    closeStream(m.id);
+    onList?.();
+    setStatus(m, 'checking');
+    check(m.id);
+    return info(m);
+  }
+
+  function remove(id) {
+    closeStream(id);
+    clearTimeout(timers.get(id));
+    machines.delete(id);
+    save();
+    onList?.();
+  }
+
+  // Back in the foreground: streams die while the phone sleeps.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    for (const id of machines.keys()) if (!streams.has(id)) check(id);
+  });
+
+  return {
+    list: () => [...machines.values()].map(info),
+    has: (id) => machines.has(id),
+    call, pair, remove,
+    start() { for (const id of machines.keys()) check(id); },
+  };
+}

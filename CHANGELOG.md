@@ -7,6 +7,19 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.29.0 — 2026-12-01
+
+- **Pair a machine straight from the phone** (step 1 of docs/peerlink-app-api.md). An **https** invite link or QR in
+  Add a machine (peerlink 0.9.143+ with Setup › Set up HTTPS with Tailscale) makes the phone pair with that peerlink
+  itself. It asks for `drive` and registers the app's origin. The phone keeps its own token (localStorage, name
+  pc-phone-xxxxx) and calls `/api/client/*` and the stream directly, with no phone-companion server in between. Its
+  tab, Agents, Tasks, Inbox, messages and the Sessions tab (state, prompts, answers) all work as for a server-linked
+  machine. ⋯ › Pair again / Remove work too. An http address or invite still goes through the server as before.
+- Not yet for a direct machine: notifications with the app closed (peerlink step 2c), so keep a server link where
+  you need those.
+- public/direct.js: pairing, calls, a fetch-read SSE stream per machine, reconnect on wake. Tested end to end against
+  peerlink 0.9.144 behind an https proxy that stands in for tailscale serve.
+
 ## 0.28.1 — 2026-12-01
 
 - Side panel: every peerlink machine has a ⋯ button. It offers **Pair again** (paste or scan a new invite: re-pairs at once,

@@ -57,6 +57,9 @@ const pl = createPeerlink({
   openFile: (p, b, l) => openFile(p, b, l),
   onBadge(c) { plCounts = c; drawPlTabs(); },
   onMachines() { drawPlTabs(); if (drawer.classList.contains('open')) renderDrawer(); setTimeout(loadRemote, 0); },
+  // A machine paired straight from this phone: its sessions and messages arrive here, not over the server's SSE.
+  onSession: (d) => remoteSession(d),
+  onMessage: (m) => { if (m.needs_answer && m.state !== 'answered') play('message'); },
 });
 // One tab per peerlink machine. Alone, this PC's tab is just "Peerlink".
 let plCounts = {};
@@ -221,12 +224,14 @@ async function loadRemote() {
     const ms = (pl?.machines?.() || []).filter((m) => m.link !== 'local' && m.status === 'active');
     const next = new Map();
     await Promise.all(ms.map(async (m) => {
-      const base = `/api/pl/@${encodeURIComponent(m.link)}`;
       try {
-        const r = await fetch(`${base}/sessions`);
-        if (r.ok) { next.set(m.link, { label: m.label || m.link, sessions: new Map(((await r.json()).sessions || []).map((x) => [x.id, x])) }); return; }
-        const p = await fetch(`${base}/peers`);
-        if (p.ok) next.set(m.link, { label: m.label || m.link, agents: (await p.json()).peers || [] });
+        const r = await pl.call(m.link, 'sessions');
+        next.set(m.link, { label: m.label || m.link, sessions: new Map((r.sessions || []).map((x) => [x.id, x])) });
+        return;
+      } catch {}
+      try {
+        const p = await pl.call(m.link, 'peers');
+        next.set(m.link, { label: m.label || m.link, agents: p.peers || [] });
       } catch {}
     }));
     remote = next;
@@ -246,24 +251,24 @@ function remoteSession(d) {
 const heardRemote = new Set();
 const REMOTE_STATE = (x) => (x.prompt ? 'needs-approval' : x.state === 'waiting' ? 'needs-input' : x.state === 'working' ? 'working' : 'done');
 
+// Answers a prompt on another machine; returns a Response (the question form reads it) or null.
 async function answerRemote(link, row, el, body, label) {
   const pid = row.prompt?.id;
   if (!pid || optimistic.has(pid)) return null;
   optimistic.set(pid, label);
   el.classList.add('answered');
+  const where = remote.get(link)?.label || 'that machine';
   try {
-    const r = await fetch(`/api/pl/@${encodeURIComponent(link)}/sessions/${encodeURIComponent(row.id)}/prompt`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt_id: pid, ...body }),
-    });
-    const b = await r.clone().json().catch(() => ({}));
-    if (r.ok) return r;
+    const out = await pl.call(link, `sessions/${encodeURIComponent(row.id)}/prompt`, { prompt_id: pid, ...body }, 'POST');
+    return new Response(JSON.stringify(out), { status: 200 });
+  } catch (e) {
     optimistic.delete(pid); el.classList.remove('answered');
-    if (r.status === 409 && b.state === 'answered-elsewhere') toast(`Already answered on ${remote.get(link)?.label || 'that machine'}`);
-    else if (r.status === 403) toast(`Answering needs the "drive" permission on ${remote.get(link)?.label || 'that machine'}: pair again with a drive invite`);
-    else toast(b.error || 'Failed');
+    if (e.status === 409 && e.body?.state === 'answered-elsewhere') toast(`Already answered on ${where}`);
+    else if (e.status === 403) toast(`Answering needs the "drive" permission on ${where}: pair again with a drive invite (⋯ in the side panel)`);
+    else toast(e.message || 'Failed');
     play('error');
-    return r;
-  } catch { optimistic.delete(pid); el.classList.remove('answered'); toast('Offline — not sent'); play('error'); return null; }
+    return new Response(JSON.stringify(e.body || {}), { status: e.status || 502 });
+  }
 }
 
 function remoteSessionCard(link, x) {

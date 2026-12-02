@@ -1,6 +1,6 @@
 {
   "name": "phone-companion",
-  "version": "0.28.1",
+  "version": "0.29.0",
   "private": true,
   "type": "module",
   "description": "Self-hosted phone PWA for Claude Code alerts, approvals, chat and terminals on this laptop.",

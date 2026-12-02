@@ -10,6 +10,7 @@ import { linkRefs } from './refs.js';
 import { addCodeTools } from './cmds.js';
 import { createPlAgents } from './pl-agents.js';
 import { scanQR } from './qr.js';
+import { createDirect, isDirectUrl } from './direct.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -30,7 +31,7 @@ const LOCAL = 'local';
 const keyOf = (m) => `${m.link || LOCAL}:${m.id}`;
 const pre = (link) => (link && link !== LOCAL ? `@${encodeURIComponent(link)}/` : '');
 
-export function createPeerlink({ toast, onBadge, onMachines, go, openFile }) {
+export function createPeerlink({ toast, onBadge, onMachines, onSession, onMessage, go, openFile }) {
   // Relative paths in an agent's message are relative to that agent's folder.
   const openFrom = (m) => (p, line) => openFile?.(/^([A-Za-z]:[\\/]|~|\/)/.test(p) || !m.from_cwd ? p : `${m.from_cwd}\\${p}`, null, line);
   const root = $('#pl');
@@ -46,7 +47,51 @@ export function createPeerlink({ toast, onBadge, onMachines, go, openFile }) {
   const labelOf = (id) => links.get(id || LOCAL)?.label || id;
   const mine = (x) => (x.link || LOCAL) === sel;   // each machine has its own tab
 
+  // Machines this phone paired with itself (direct.js): called straight, no server in between.
+  const direct = createDirect({
+    onStatus: (i) => setStatus(i),
+    onEvent: (id, event, d) => {
+      if (event === 'message') { addMessage({ ...d, link: id }); onMessage?.({ ...d, link: id }); }
+      else if (event === 'update') update({ ...d, link: id });
+      else if (event === 'inbox') setInbox({ link: id, items: d.items || d });
+      else if (event === 'session') onSession?.({ ...d, link: id });
+    },
+    onList: () => syncDirect(),
+  });
+  function syncDirect() {
+    const now = new Set(direct.list().map((i) => i.link));
+    for (const id of [...links.keys()]) if (links.get(id).direct && !now.has(id)) { links.delete(id); dropLink(id, true); }
+    for (const i of direct.list()) links.set(i.link, { ...links.get(i.link), ...i });
+    if (!links.has(sel)) pick(LOCAL, false);
+    onMachines?.();
+    render();
+  }
+
+  // A direct machine's calls: the same paths peerlink's /api/client has, plus what the server did here.
+  async function directApi(path, body, method, link) {
+    if (path === 'pair') {
+      const m = links.get(link);
+      const inv = String(body?.invite || '').trim();
+      return direct.pair(/^pli_/.test(inv) ? `${m.url}/pair?invite=${inv}` : inv, m.label);
+    }
+    if (path === 'answer') {
+      // An option like "Approve c10" decides that approval too (as the server does for its machines).
+      const t = String(body?.text || '').trim();
+      const a = t.match(/^(approve|deny)\s+([a-z]\d+)$/i);
+      if (a) {
+        const box = await direct.call(link, 'GET', 'inbox');
+        const item = (box.items || []).find((x) => x.kind === 'approval' && x.id === a[2]);
+        if (item) await direct.call(link, 'POST', 'inbox', { kind: 'approval', id: item.id, action: a[1].toLowerCase() });
+      }
+      return direct.call(link, 'POST', 'inbox', { kind: 'question', id: body.id, action: 'reply', text: t });
+    }
+    return direct.call(link, method, path, body, { timeout: path === 'agents/start' ? 100_000 : path.endsWith('/prompt') ? 30_000 : 15_000 });
+  }
+
   async function api(path, body, method = body ? 'POST' : 'GET', link = LOCAL) {
+    const rm = path.match(/^links\/(.+)\/remove$/);
+    if (rm && direct.has(decodeURIComponent(rm[1]))) { direct.remove(decodeURIComponent(rm[1])); return { ok: true }; }
+    if (direct.has(link)) return directApi(path, body, method, link);
     const r = await fetch(`/api/pl/${pre(link)}${path}`, {
       method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined,
     });
@@ -99,7 +144,7 @@ export function createPeerlink({ toast, onBadge, onMachines, go, openFile }) {
   // The machines the server knows; one removed takes its messages with it.
   function setLinks(infos) {
     const ids = new Set(infos.map((i) => i.link || LOCAL));
-    for (const id of [...links.keys()]) if (!ids.has(id)) { links.delete(id); dropLink(id, true); }
+    for (const id of [...links.keys()]) if (!ids.has(id) && !links.get(id)?.direct) { links.delete(id); dropLink(id, true); }
     for (const i of infos) { const id = i.link || LOCAL; if (!links.has(id)) links.set(id, { ...i, link: id }); else links.set(id, { ...links.get(id), label: i.label, url: i.url }); }
     if (!links.has(sel)) pick(LOCAL, false);
     onMachines?.();
@@ -269,6 +314,14 @@ export function createPeerlink({ toast, onBadge, onMachines, go, openFile }) {
     addBtn.onclick = async () => {
       addBtn.disabled = true;
       try {
+        // An https invite (peerlink with HTTPS set up): this phone pairs with it directly.
+        if (isDirectUrl($('.url', d).value)) {
+          const info = await direct.pair($('.url', d).value, $('.nm', d).value);
+          d.close();
+          toast(`Paired with ${info.label}, directly from this phone`);
+          go(`#/pl/${encodeURIComponent(info.link)}`);
+          return;
+        }
         const info = await api('links', { label: $('.nm', d).value, url: $('.url', d).value });
         links.set(info.link, info);
         onMachines?.();
@@ -532,8 +585,14 @@ export function createPeerlink({ toast, onBadge, onMachines, go, openFile }) {
     views.focus(id);
   }
 
+  // The machines this phone paired with itself: list them and connect (after the app has its `pl`).
+  setTimeout(() => { syncDirect(); direct.start(); }, 0);
+
   return {
     setStatus, setLinks, addMessage, update, setInbox, show, addMachine, openAgent, machineMenu,
+    // A call on one machine (server-linked or direct), for the Sessions tab.
+    call: (link, path, body, method) => api(path, body, method, link),
+    isDirect: (link) => direct.has(link),
     machines: () => [...links.values()],
     selected: () => sel,
     load: () => load(),
