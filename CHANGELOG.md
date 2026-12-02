@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.39.1
+
+- Cards for sessions on machines paired directly now show the agent's space, as This PC's cards do.
+
 ## 0.39.0 — 2026-12-02
 
 For peerlink 0.9.151, in chats and terminals of other machines' sessions:
