@@ -7,6 +7,13 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.30.0 — 2026-12-01
+
+- **Swipe through the tabs.** Swipe the content left or right to go Sessions → This PC → each other machine and
+  back. The page follows your finger and the next tab slides in from that side; past the first or last tab it
+  only gives a little. The left edge still opens the side panel, and text boxes and anything that scrolls
+  sideways keep their own swipes.
+
 ## 0.29.2 — 2026-12-01
 
 - **Switching machines is instant and never shows the wrong one's agents.** Agents and Tasks keep a list per

@@ -570,3 +570,13 @@ a.ref { color: var(--working); text-decoration: underline dotted; text-underline
 #pl-list.pl-switch { animation: pl-switch .18s ease-out; }
 @keyframes pl-switch { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { #pl-list.pl-switch { animation: none; } }
+
+/* Swiping between tabs: vertical scrolling stays the browser's, sideways is ours. */
+#sessions-pane, #pl { touch-action: pan-y; }
+#sessions-pane.swiping, #pl.swiping { transition: none; will-change: transform; }
+#sessions-pane:not(.swiping), #pl:not(.swiping) { transition: transform .18s ease-out, opacity .18s ease-out; }
+.swipe-in-l { animation: swipe-in-l .22s ease-out; }
+.swipe-in-r { animation: swipe-in-r .22s ease-out; }
+@keyframes swipe-in-l { from { transform: translateX(40%); opacity: .3; } to { transform: none; opacity: 1; } }
+@keyframes swipe-in-r { from { transform: translateX(-40%); opacity: .3; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .swipe-in-l, .swipe-in-r { animation: none; } }

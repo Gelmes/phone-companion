@@ -94,6 +94,71 @@ function setTab(t) {
 $('#tab-sessions').addEventListener('click', () => { navigator.vibrate?.(6); setTab('sessions'); });
 setTab(tab);
 
+// Swipe the content sideways to go through the tabs: Sessions, then each machine. The pane follows the
+// finger; let go past a third of a thumb's reach (or flick) and the next tab slides in from that side.
+// Left alone: the left edge (it opens the side panel), text boxes, anything that scrolls sideways.
+(() => {
+  const panes = [$('#sessions-pane'), $('#pl')];
+  const order = () => ['sessions', ...pl.machines().map((m) => m.link)];
+  const at = () => (tab === 'sessions' ? 0 : 1 + Math.max(0, pl.machines().findIndex((m) => m.link === pl.selected())));
+  const pane = () => (tab === 'sessions' ? panes[0] : panes[1]);
+  const scrollsX = (el, stop) => {
+    for (; el && el !== stop; el = el.parentElement) {
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable) return true;
+      const o = getComputedStyle(el).overflowX;
+      if ((o === 'auto' || o === 'scroll') && el.scrollWidth > el.clientWidth + 2) return true;
+    }
+    return false;
+  };
+  let s = null;   // { x, y, t, lock: null | 'x' | 'y', el }
+  for (const p of panes) {
+    p.addEventListener('touchstart', (e) => {
+      s = null;
+      if (e.touches.length !== 1 || current.view !== 'inbox' || drawer.classList.contains('open')) return;
+      const t = e.touches[0];
+      if (t.clientX <= 24 || scrollsX(e.target, p) || order().length < 2) return;
+      s = { x: t.clientX, y: t.clientY, t: Date.now(), lock: null, el: p };
+    }, { passive: true });
+    p.addEventListener('touchmove', (e) => {
+      if (!s) return;
+      const t = e.touches[0];
+      const dx = t.clientX - s.x, dy = t.clientY - s.y;
+      if (!s.lock) {
+        if (Math.hypot(dx, dy) < 10) return;
+        s.lock = Math.abs(dx) > Math.abs(dy) * 1.4 ? 'x' : 'y';
+        if (s.lock === 'x') s.el.classList.add('swiping');
+      }
+      if (s.lock !== 'x') return;
+      // Past the first or last tab it only gives a little.
+      const i = at(), n = order().length;
+      const edge = (dx > 0 && i === 0) || (dx < 0 && i === n - 1);
+      s.el.style.transform = `translateX(${edge ? dx / 4 : dx * 0.85}px)`;
+      s.el.style.opacity = String(1 - Math.min(0.35, Math.abs(dx) / 900));
+    }, { passive: true });
+    const end = (e) => {
+      if (!s) return;
+      const { el, lock } = s;
+      const dx = (e.changedTouches?.[0]?.clientX ?? s.x) - s.x;
+      const fast = Math.abs(dx) > 40 && Date.now() - s.t < 250;
+      s = null;
+      el.classList.remove('swiping');
+      el.style.transform = ''; el.style.opacity = '';
+      if (lock !== 'x' || (Math.abs(dx) < window.innerWidth / 3 && !fast)) return;
+      const ids = order(), i = at(), j = i + (dx < 0 ? 1 : -1);
+      if (j < 0 || j >= ids.length) return;
+      navigator.vibrate?.(6);
+      if (ids[j] === 'sessions') setTab('sessions'); else showMachine(ids[j]);
+      $('#pl-list').classList.remove('pl-switch');
+      const now = pane();
+      now.classList.remove('swipe-in-l', 'swipe-in-r'); void now.offsetWidth;
+      now.classList.add(dx < 0 ? 'swipe-in-l' : 'swipe-in-r');
+    };
+    p.addEventListener('touchend', end, { passive: true });
+    p.addEventListener('touchcancel', end, { passive: true });
+    p.addEventListener('animationend', () => p.classList.remove('swipe-in-l', 'swipe-in-r'));
+  }
+})();
+
 // ---------- inbox rendering ----------
 function ago(ms) {
   if (!ms) return '';
