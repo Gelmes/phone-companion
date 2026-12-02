@@ -7,6 +7,11 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.30.1 — 2026-12-01
+
+- Swiping works on the empty space under a short list too (e.g. Sessions with every machine folded), not just
+  on the list itself.
+
 ## 0.30.0 — 2026-12-01
 
 - **Swipe through the tabs.** Swipe the content left or right to go Sessions → This PC → each other machine and

@@ -97,6 +97,7 @@ setTab(tab);
 // Swipe the content sideways to go through the tabs: Sessions, then each machine. The pane follows the
 // finger; let go past a third of a thumb's reach (or flick) and the next tab slides in from that side.
 // Left alone: the left edge (it opens the side panel), text boxes, anything that scrolls sideways.
+// It listens on the whole page, so the empty space under a short (all folded) list swipes too.
 (() => {
   const panes = [$('#sessions-pane'), $('#pl')];
   const order = () => ['sessions', ...pl.machines().map((m) => m.link)];
@@ -111,13 +112,17 @@ setTab(tab);
     return false;
   };
   let s = null;   // { x, y, t, lock: null | 'x' | 'y', el }
-  for (const p of panes) {
+  const inbox = $('#inbox');
+  const off = (el) => !inbox.contains(el) || el.closest('.bar, dialog, #drawer, .sheet');
+  {
+    const p = document;
     p.addEventListener('touchstart', (e) => {
       s = null;
-      if (e.touches.length !== 1 || current.view !== 'inbox' || drawer.classList.contains('open')) return;
+      if (e.touches.length !== 1 || current.view !== 'inbox' || drawer.classList.contains('open') || document.querySelector('dialog[open]')) return;
       const t = e.touches[0];
-      if (t.clientX <= 24 || scrollsX(e.target, p) || order().length < 2) return;
-      s = { x: t.clientX, y: t.clientY, t: Date.now(), lock: null, el: p };
+      const target = e.target === document.body || e.target === document.documentElement ? inbox : e.target;
+      if (t.clientX <= 24 || off(target) || scrollsX(target, inbox) || order().length < 2) return;
+      s = { x: t.clientX, y: t.clientY, t: Date.now(), lock: null, el: pane() };
     }, { passive: true });
     p.addEventListener('touchmove', (e) => {
       if (!s) return;
@@ -155,7 +160,7 @@ setTab(tab);
     };
     p.addEventListener('touchend', end, { passive: true });
     p.addEventListener('touchcancel', end, { passive: true });
-    p.addEventListener('animationend', () => p.classList.remove('swipe-in-l', 'swipe-in-r'));
+    for (const x of panes) x.addEventListener('animationend', () => x.classList.remove('swipe-in-l', 'swipe-in-r'));
   }
 })();
 
