@@ -2,14 +2,7 @@
 import { createChat } from './chat.js';
 import { createPeerlink } from './pl.js';
 import { fillApproval } from './approval.js';
-import { actionFor } from './keys.js';
 import { play, soundOn, setSound } from './sound.js';
-
-// Inside a desk pane (an iframe of /desk): no push, its own back stack, keys go up to the desk.
-const PANE = new URLSearchParams(location.search).has('pane') && window.parent !== window;
-if (PANE) document.documentElement.dataset.pane = '1';
-const paneStack = [];
-const toDesk = (msg) => { if (PANE) window.parent.postMessage({ pc: true, ...msg }, location.origin); };
 
 const $ = (sel) => document.querySelector(sel);
 const listEl = $('#list');
@@ -62,7 +55,7 @@ const pl = createPeerlink({
   go: (hash) => go(hash),
   openFile: (p, b, l) => openFile(p, b, l),
   onBadge(c) { plCounts = c; drawPlTabs(); },
-  onMachines() { drawPlTabs(); if (drawer.classList.contains('open')) renderDrawer(); },
+  onMachines() { drawPlTabs(); if (drawer.classList.contains('open')) renderDrawer(); setTimeout(loadRemote, 0); },
 });
 // One tab per peerlink machine. Alone, this PC's tab is just "Peerlink".
 let plCounts = {};
@@ -152,7 +145,7 @@ let heard = null; // approval ids already announced (null until the first live l
 function soundsFor(prev, next) {
   const ids = new Set(next.map((s) => s.approval?.id).filter(Boolean));
   if (heard) {
-    const fresh = next.some((s) => s.approval && !heard.has(s.approval.id) && !optimistic.has(s.approval.id) && (!PANE || s.terminal === chat.address));
+    const fresh = next.some((s) => s.approval && !heard.has(s.approval.id) && !optimistic.has(s.approval.id));
     if (fresh) play('attention');
     else if (chat.address) {
       const was = prev.find((s) => s.terminal === chat.address);
@@ -189,17 +182,61 @@ setInterval(() => {
   }
 }, 30_000);
 
+// ---------- other machines' agents (Sessions tab) ----------
+// peerlink lists them but can't show their transcript or terminal, so a tap opens the agent in its
+// machine's Peerlink tab, ready to message.
+let remote = new Map();   // link -> { label, agents }
+let remoteBusy = false;
+async function loadRemote() {
+  if (remoteBusy) return;
+  remoteBusy = true;
+  try {
+    const ms = (pl?.machines?.() || []).filter((m) => m.link !== 'local' && m.status === 'active');
+    const next = new Map();
+    await Promise.all(ms.map(async (m) => {
+      try {
+        const r = await fetch(`/api/pl/@${encodeURIComponent(m.link)}/peers`);
+        if (r.ok) next.set(m.link, { label: m.label || m.link, agents: (await r.json()).peers || [] });
+      } catch {}
+    }));
+    remote = next;
+    drawRemote();
+  } finally { remoteBusy = false; }
+}
+function drawRemote() {
+  const box = $('#remote-list');
+  box.replaceChildren();
+  for (const [link, m] of remote) {
+    const h = document.createElement('div');
+    h.className = 'ws-name remote-head';
+    h.textContent = `On ${m.label}`;
+    box.append(h);
+    if (!m.agents.length) { const p = document.createElement('p'); p.className = 'pl-path'; p.textContent = 'No agents running.'; box.append(p); continue; }
+    const list = [...m.agents].sort((x, y) => (y.busy - x.busy) || x.name.localeCompare(y.name));
+    for (const a of list) {
+      const card = document.createElement('article');
+      card.className = 'card pl-agent remote-agent';
+      card.dataset.state = a.busy ? 'working' : 'idle';
+      card.innerHTML = '<div class="row"><span class="dot"></span><strong class="from"></strong><span class="badge sp"></span><span class="grow"></span><span class="state"><span class="lbl"></span></span></div><p class="pl-sum"></p>';
+      card.querySelector('.from').textContent = a.name;
+      const sp = card.querySelector('.sp');
+      if (a.space && a.space !== 'default') sp.textContent = a.space; else sp.remove();
+      if (a.busy) card.querySelector('.state').insertAdjacentHTML('afterbegin', '<span class="bars"><i></i><i></i><i></i></span>');
+      card.querySelector('.lbl').textContent = a.busy ? 'Working' : 'Idle';
+      const head = a.headline || a.summary;
+      if (head) card.querySelector('.pl-sum').textContent = head; else card.querySelector('.pl-sum').remove();
+      card.addEventListener('click', () => { setTab('pl'); pl.openAgent(link, a.id); drawPlTabs(); });
+      box.append(card);
+    }
+  }
+  $('#local-head').hidden = remote.size === 0;
+}
+setInterval(() => { if (tab === 'sessions' && document.visibilityState === 'visible') loadRemote(); }, 30_000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && tab === 'sessions') loadRemote(); });
+
 // ---------- routing ----------
 function go(hash) {
   if (location.hash === hash) return;
-  // A pane keeps its own back stack: the tab's history is shared by every pane in it.
-  if (PANE) {
-    if (hash === '' || hash === '#/') { goBack(); return; }
-    paneStack.push(location.hash || '#/');
-    history.replaceState(null, '', hash);
-    route();
-    return;
-  }
   if (hash === '' || hash === '#/') { history.back(); return; }
   history.pushState(null, '', hash);
   route();
@@ -271,7 +308,6 @@ function route() {
     if (prev.view === 'term' && (next.view !== 'term' || next.addr !== prev.addr)) termMod?.close();
     openCurrent();
     renderDrawer();
-    toDesk({ type: 'route', hash: location.hash || '#/' });
   };
   if (document.startViewTransition && prev.view !== next.view) {
     // Only this page change slides. Left set, data-nav made every later list update (SSE)
@@ -284,7 +320,6 @@ function route() {
 
 window.addEventListener('popstate', route);
 function goBack() {
-  if (PANE) { history.replaceState(null, '', paneStack.pop() || '#/'); route(); return; }
   if (history.state === null && history.length <= 1) { history.replaceState(null, '', '#/'); route(); }
   else history.back();
 }
@@ -298,7 +333,7 @@ $('#to-term').addEventListener('click', () => chat.address && go(`#/t/${chat.add
 $('#to-chat').addEventListener('click', () => current.addr && go(`#/s/${current.addr}`));
 // Agents: start one (drawer), show in herdr / end (⋯ in chat and terminal headers).
 const agents = () => import('./agents.js');
-const agentOpts = () => ({ toast, onEnded: () => { if (!PANE) goBack(); } });
+const agentOpts = () => ({ toast, onEnded: () => goBack() });
 const agentMenuFor = () => {
   if (!current.addr) return;
   agents().then((m) => m.agentMenu(current.addr, termLabel(current.addr).label, agentOpts()));
@@ -576,13 +611,13 @@ function connect() {
   es.addEventListener('pl-status', (e) => pl.setStatus(JSON.parse(e.data)));
   es.addEventListener('pl-message', (e) => {
     const m = JSON.parse(e.data);
-    if (!PANE && m.needs_answer && m.state !== 'answered') play('message');
+    if (m.needs_answer && m.state !== 'answered') play('message');
     pl.addMessage(m);
   });
   es.addEventListener('pl-update', (e) => pl.update(JSON.parse(e.data)));
   es.addEventListener('pl-inbox', (e) => pl.setInbox(JSON.parse(e.data)));
   // (Re)connected: catch up on peerlink messages that arrived while we were away.
-  es.onopen = () => { $('#conn').classList.add('live'); if (!PANE) pl.load(); };
+  es.onopen = () => { $('#conn').classList.add('live'); pl.load(); };
   es.onerror = () => $('#conn').classList.remove('live');
   // Battery: no sockets while hidden; push wakes us instead. Leaving also detaches the
   // terminal, so the desk gets its size back.
@@ -638,7 +673,7 @@ try {
   if (cached) render(cached, { animate: false });
 } catch {}
 
-if ('serviceWorker' in navigator && !PANE) {
+if ('serviceWorker' in navigator) {
   // A new version took over: reload once so the shell and its modules match.
   const hadController = !!navigator.serviceWorker.controller;
   let reloaded = false;
@@ -649,28 +684,6 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
   if (e.data?.type === 'approval-result') toast(e.data.text);
   if (e.data?.type === 'navigate' && e.data.hash) go(e.data.hash);
 });
-
-// ---------- desk pane ----------
-if (PANE) {
-  // Desk shortcuts work from inside a pane too (before xterm or a text box sees them).
-  window.addEventListener('keydown', (e) => {
-    const action = actionFor(e);
-    if (!action) return;
-    e.preventDefault(); e.stopPropagation();
-    toDesk({ type: 'key', action });
-  }, true);
-  const focused = () => toDesk({ type: 'focus' });
-  window.addEventListener('pointerdown', focused, true);
-  window.addEventListener('focusin', focused, true);
-  window.addEventListener('message', (e) => {
-    if (e.origin !== location.origin || !e.data?.pc) return;
-    if (e.data.type === 'open' && e.data.hash) { paneStack.length = 0; history.replaceState(null, '', e.data.hash); route(); }
-    if (e.data.type === 'focus-in') {
-      if (current.view === 'term') termMod?.focus();
-      else if (current.view === 'chat') $('#reply').focus({ preventScroll: true });
-    }
-  });
-}
 
 route();
 fetch('/api/state').then(async (r) => {
@@ -685,6 +698,6 @@ fetch('/api/state').then(async (r) => {
   try { sessionStorage.removeItem('pc.pair'); } catch {}
   showVersion(st);
   render(st.sessions, { animate: false });
-  if (!PANE) setupPush(st.vapidKey);
+  setupPush(st.vapidKey);
 }).catch(() => toast('Offline'));
 connect();

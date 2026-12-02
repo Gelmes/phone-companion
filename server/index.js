@@ -121,7 +121,6 @@ function readBody(req, limit = 1 << 20) {
 function serveStatic(req, res) {
   let rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (rel === '/') rel = '/index.html';
-  if (rel === '/desk') rel = '/desk.html';
   const file = VENDOR[rel] ? path.join(ROOT, VENDOR[rel]) : path.normalize(path.join(PUBLIC, rel));
   if (!VENDOR[rel] && !file.startsWith(PUBLIC)) return send(res, 403, 'forbidden');
   fs.readFile(file, (err, data) => {
@@ -133,7 +132,7 @@ function serveStatic(req, res) {
     // phone's cached copy then says what the phone runs), and the service worker's cache name
     // follows the build, so every release refreshes the phone's cache by itself.
     const build = `${VERSION.version}${VERSION.commit ? ` · ${VERSION.commit}` : ''}`;
-    if (rel === '/index.html' || rel === '/desk.html') data = Buffer.from(String(data).replace('%%PC_BUILD%%', build));
+    if (rel === '/index.html') data = Buffer.from(String(data).replace('%%PC_BUILD%%', build));
     else if (rel === '/sw.js') data = Buffer.from(String(data).replace(/const SHELL = '[^']*';/, `const SHELL = 'pc-shell-${build.replace(/[^\w.+-]/g, '_')}';`));
     send(res, 200, data, headers);
   });

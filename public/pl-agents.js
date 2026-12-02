@@ -525,8 +525,18 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
     return r;
   }
 
+  function focus(id) {
+    const a = peers?.find((x) => x.id === id);
+    if (!a) return;
+    open.add(id); composeFor = id;
+    const f = folded(), sp = a.space || 'default';
+    if (f.has(sp)) { f.delete(sp); try { localStorage.setItem(foldKey(), JSON.stringify([...f])); } catch {} }
+    rerender(true);
+    setTimeout(() => document.querySelector('.pl-compose textarea')?.closest('.card')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
+  }
+
   return {
-    linkFiles,
+    linkFiles, focus,
     agentsView, tasksView, openTask,
     async refresh(which) { if (which === 'agents') await loadPeers(); else if (which === 'tasks') await loadTasks(); },
   };

@@ -1,7 +1,7 @@
 // Service worker: app-shell cache, push display, Allow/Deny straight from the notification.
 // The server replaces this with the running build's version, so a release refreshes the cache.
 const SHELL = 'pc-shell-dev';
-const ASSETS = ['/', '/index.html', '/styles.css', '/chat.css', '/app.js', '/chat.js', '/md.js', '/approval.js', '/pl.js', '/pl-agents.js', '/diff.js', '/usage.js', '/files.js', '/diff.css', '/vendor/hljs/core.mjs', '/vendor/hljs/github-dark.css', '/term.js', '/term.css', '/vendor/xterm.mjs', '/vendor/xterm.css', '/vendor/addon-fit.mjs', '/keys.js', '/agents.js', '/sound.js', '/refs.js', '/cmds.js', '/qr.js', '/vendor/jsqr.js', '/desk', '/desk.html', '/desk.js', '/desk.css', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const ASSETS = ['/', '/index.html', '/styles.css', '/chat.css', '/app.js', '/chat.js', '/md.js', '/approval.js', '/pl.js', '/pl-agents.js', '/diff.js', '/usage.js', '/files.js', '/diff.css', '/vendor/hljs/core.mjs', '/vendor/hljs/github-dark.css', '/term.js', '/term.css', '/vendor/xterm.mjs', '/vendor/xterm.css', '/vendor/addon-fit.mjs', '/agents.js', '/sound.js', '/refs.js', '/cmds.js', '/qr.js', '/vendor/jsqr.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

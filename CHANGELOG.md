@@ -7,6 +7,16 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.26.0 — 2026-12-01
+
+- The Sessions tab also lists the agents on your other peerlink machines, under "On <machine>" (this PC's sessions get a
+  "This PC" heading then). It shows each agent's name, space, whether it is working and its headline. peerlink can't send
+  another machine's transcript or terminal, so a tap opens the agent in that machine's Peerlink tab, with its space
+  unfolded and the message box open. The list refreshes every 30 s while the tab is open, and when a machine connects.
+- Removed the desk (`/desk`: tabs and split panes for a big screen). The herdr desktop app connects to the same agents and
+  copies the layout, which covers what it was for. Gone with it: desk.html/js/css, keys.js, the Desk button in the dock,
+  and the pane mode in app.js.
+
 ## 0.25.1 — 2026-12-01
 
 - Agents page: the fold arrow on each space is a clear stroked chevron in a small tinted square (it read as a dot). It points right when the space is folded.

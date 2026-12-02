@@ -479,8 +479,18 @@ export function createPeerlink({ toast, onBadge, onMachines, go, openFile }) {
     render(true);
   }
 
+  // An agent on a machine, from the Sessions tab: that machine's Agents view, the agent opened.
+  async function openAgent(link, id) {
+    if (!links.has(link)) return;
+    if (filter !== 'agents') { stash(); filter = 'agents'; try { localStorage.setItem('pc.pl.filter', filter); } catch {} }
+    pick(link);
+    render(true);
+    await views.refresh('agents');
+    views.focus(id);
+  }
+
   return {
-    setStatus, setLinks, addMessage, update, setInbox, show, addMachine,
+    setStatus, setLinks, addMessage, update, setInbox, show, addMachine, openAgent,
     machines: () => [...links.values()],
     selected: () => sel,
     load: () => load(),

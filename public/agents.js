@@ -1,5 +1,5 @@
 // Start, end and show agents (through the herdr window; see server/herdr.js). Shared by the phone
-// app and the desk. Its sheets are built here, so neither page needs markup for them.
+// app. Its sheets are built here, so the page needs no markup for them.
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
 async function post(path, body) {
