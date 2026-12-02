@@ -7,6 +7,12 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.24.4 — 2026-12-01
+
+- Less load on the PC: the peerlink roster is read every 30 s instead of every 5 s (each read past peerlink's cache starts
+  a process). It is also read on demand, at most once per 5 s, when a terminal comes or goes or the drawer opens. A change
+  in it redraws the drawer at once.
+
 ## 0.24.3 — 2026-12-01
 
 - Fix: the remote start's wait line names the machine again (0.24.2 dropped it).

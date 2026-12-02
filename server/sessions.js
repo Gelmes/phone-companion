@@ -8,7 +8,7 @@ import { hc } from './hc.js';
 import { collection } from './store.js';
 import { newestTranscript, projectDir } from './transcript.js';
 
-import { peerFor, peerByTerminal, hasRoster, rosterRows, rosterAgent, rosterViewed } from './peerlink.js';
+import { peerFor, peerByTerminal, hasRoster, rosterRows, rosterAgent, rosterViewed, refreshSoon } from './peerlink.js';
 
 // `hc attach [opts] <target>` -> target, else null.
 function attachTarget(argv) {
@@ -100,7 +100,7 @@ export class Sessions extends EventEmitter {
     const key = (list) => list.map((t) => `${t.address}:${t.status?.state ?? t.status}:${t.turn}:${t.title ?? ''}:${this.whereOf(t) ?? ''}:${t.agent}:${(this.fg.get(t.address) || [])[0] ?? ''}`).join('|');
     const allChanged = key(live) !== key(this.all || []);
     this.all = live;
-    if (key(next) !== key(this.terminals)) { this.terminals = next; this.emit('change'); }
+    if (key(next) !== key(this.terminals)) { this.terminals = next; refreshSoon(); this.emit('change'); }
     else if (allChanged) this.emit('change');
   }
 

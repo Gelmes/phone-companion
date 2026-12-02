@@ -8,7 +8,10 @@ import path from 'node:path';
 
 const DIR = process.env.PEERLINK_DIR || path.join(os.homedir(), '.peerlink');
 const BASE = process.env.PEERLINK_URL || 'http://127.0.0.1:7899';
-const POLL_MS = 5000;
+// Each roster read past peerlink's 5 s cache starts a process on the PC (hc ls), so poll slowly and
+// refresh on demand instead (refreshSoon: a terminal came or went, or the drawer asked for its list).
+const POLL_MS = 30_000;
+const MIN_GAP_MS = 5000;
 
 let peers = [];   // live local agents, as /api/peers?local=1 returns them
 
@@ -21,7 +24,9 @@ function key() {
 // none yet: the old matching (foreground argv, session id) is used then.
 let roster = null;
 
+let last = 0, timer = null;
 async function refresh() {
+  last = Date.now();
   const k = key();
   if (!k) return;
   const get = (p) => fetch(`${BASE}${p}`, { headers: { 'X-Peerlink-Key': k }, signal: AbortSignal.timeout(4000) });
@@ -30,11 +35,16 @@ async function refresh() {
     if (r.ok) peers = (await r.json()).peers || [];
   } catch { /* daemon down: keep the last good list */ }
   try {
+    const before = JSON.stringify(roster);
     const r = await get('/api/roster');
     if (r.ok) roster = (await r.json()).agents || [];
     else if (r.status === 404) roster = null;
+    if (JSON.stringify(roster) !== before) for (const fn of listeners) fn();
   } catch { /* keep the last good roster */ }
 }
+const listeners = new Set();
+// Called when the roster changed (names, places, viewers, duplicates).
+export const onRoster = (fn) => listeners.add(fn);
 
 export const hasRoster = () => Array.isArray(roster);
 export const rosterRows = () => roster || [];
@@ -42,8 +52,15 @@ export const rosterRows = () => roster || [];
 export const rosterAgent = (terminal) => (terminal && roster?.find((a) => a.terminal === terminal)) || null;
 // The roster row this terminal is only a view of (a pane running `hc attach` on it).
 export const rosterViewed = (terminal) => (terminal && roster?.find((a) => (a.viewers || []).some((v) => v.terminal === terminal))) || null;
+// At most one read per MIN_GAP_MS; calls in between share the next one.
+export function refreshSoon() {
+  if (timer) return;
+  const wait = Math.max(0, last + MIN_GAP_MS - Date.now());
+  timer = setTimeout(() => { timer = null; refresh(); }, wait);
+  timer.unref?.();
+}
 refresh();
-setInterval(refresh, POLL_MS).unref();
+setInterval(() => { if (Date.now() - last >= POLL_MS - 1000) refresh(); }, POLL_MS).unref();
 
 
 // peerlink knows which hc terminal each agent is in ("hc attach t29"). Trust that first:

@@ -19,6 +19,7 @@ import * as files from './files.js';
 import * as commands from './commands.js';
 import * as herdr from './herdr.js';
 import { repoMap } from './repos.js';
+import { refreshSoon as rosterSoon, onRoster } from './peerlink.js';
 
 // What's running: package.json version + git commit ("+" = uncommitted changes), read at startup.
 const VERSION = (() => {
@@ -48,6 +49,7 @@ auth.onRevoke((id) => {
   for (const res of clients) if (res.deviceId === id) res.end();
 });
 const sessions = new Sessions();
+onRoster(() => sessions.emit('change'));   // names, places, duplicates: the drawer redraws
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(ROOT, 'public');
 // Third-party browser modules, served from node_modules (no CDN; works tailnet-only).
@@ -697,7 +699,7 @@ const server = http.createServer(async (req, res) => {
       // peerlink holds all agents when a turn dies on the usage limit; it knows the reset time.
       return send(res, 200, { ...u, limit: snap?.status === 200 ? snap.body.status?.limit ?? null : undefined });
     }
-    if (url.pathname === '/api/workspaces' && req.method === 'GET') return send(res, 200, sessions.workspaces());
+    if (url.pathname === '/api/workspaces' && req.method === 'GET') { rosterSoon(); return send(res, 200, sessions.workspaces()); }
     // Agents through the herdr window: start, end, show; its spaces/tabs for the desk.
     if (url.pathname === '/api/herdr' && req.method === 'GET') return send(res, 200, { herdr: await herdr.ls() });
     if (url.pathname === '/api/agents/folders' && req.method === 'GET') {
