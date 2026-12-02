@@ -165,7 +165,8 @@ setInterval(() => { for (const res of clients) res.write(': ping\n\n'); sessions
 const closeNotification = (tag) => push.send({ type: 'close', tag }, { urgency: 'normal', ttl: 60 }).catch(() => {});
 
 // This PC's own peerlink alerts the phone for its agents' prompts (the phone paired it directly): don't send ours
-// too. Idle and finished-turn alerts (opt-in) stay ours; peerlink doesn't send those.
+// too. Nor idle and finished-turn alerts: peerlink 0.9.156 sends those to an app that switched them on (push/prefs,
+// which the app sets from its Notifications sheet).
 const localPushes = () => !!links.get('local')?.link?.selfPush;
 
 function notifyApproval(a) {
@@ -226,6 +227,7 @@ async function handleHook(ev) {
         return;
       }
       sessions.setLastMessage(t, null, true);
+      if (localPushes() && type !== 'elicitation_dialog') return;
       await push.send({
         type: 'alert',
         title: `Needs input · ${t ? sessions.terminalLabel(t) : path.basename(ev.cwd || '')}`,
@@ -240,6 +242,7 @@ async function handleHook(ev) {
       if (t) resolveElsewhere(t);
       const text = ev.last_assistant_message || (ev.transcript_path ? lastAssistantText(ev.transcript_path) : '');
       sessions.setLastMessage(t, text, false);
+      if (localPushes()) return;
       await push.send({
         type: 'alert',
         title: `Finished · ${t ? sessions.terminalLabel(t) : path.basename(ev.cwd || '')}`,

@@ -7,6 +7,11 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.53.0
+
+- Moving machines off this PC's server (step 5 of retiring the server, first half). The side panel says how many machines still reach the phone only through this PC, and marks them "pair from this phone". Their ⋯ menu has **Pair from this phone**: paste or scan an https invite from that machine's peerlink. Once the phone's own pairing is connected and that machine sends this phone its alerts itself, the old pairing through this PC is removed on its own (or by hand, from the menu). This PC's own connection stays while the server runs.
+- "Waiting idle" and "Every finished turn" now come from each machine's own peerlink (0.9.156, step 4): the app sends each machine paired from this phone whether you want them, from the Notifications sheet, and the phone applies Buzz or Quiet. This PC's server stops sending its own copies once This PC pushes for itself.
+
 ## 0.52.0
 
 - Notifications work without This PC's server (step 3 of retiring the server). Buzz / Quiet / Off per kind is kept on this phone, and the service worker applies it to alerts from each machine's own peerlink: Off hides them, Quiet shows them without sound or vibration. While the server runs it still gets the same settings for the alerts it sends. The test button falls back to each paired machine's own test alert.

@@ -139,6 +139,7 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
     // Its twin's tab may take over (the phone's pairing dropped, or came back).
     if (s.status !== was && canon(sel) !== sel) pick(canon(sel), false);
     if (s.status !== was) onMachines?.();
+    if (s.status === 'active' && links.get(id)?.direct) moveDone(id);
     if (s.status === 'active' && (was !== 'active' || !loaded.has(id))) load(id);
     else {
       if (s.status !== 'active') dropLink(id, false);
@@ -168,6 +169,9 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
     return hide;
   }
   function canon(id) { return twins().get(id) || id; }
+  function twinOf(id) { const h = twins(); if (h.has(id)) return h.get(id); for (const [k, v] of h) if (v === id) return k; return null; }
+  // Still reaching this phone only through this PC's server (being retired, docs/retire-server.md step 5).
+  const toMove = (m) => !!m && !m.direct && !twinOf(m.link);
   function fixSel() {
     let want = sel;
     try { want = localStorage.getItem('pc.pl.link') || sel; } catch {}
@@ -177,10 +181,26 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
   function shown() { const h = twins(); return [...links.values()].filter((m) => !h.has(m.link)); }
 
   // The machines the server knows; one removed takes its messages with it.
+  // A machine paired from this phone is connected: its old pairing through this PC's server goes (step 5 of retiring
+  // the server). Not This PC's own connection, which the server keeps while it runs. Once per pairing per app start.
+  const moved = new Set();
+  function moveDone(id) {
+    const s = twinOf(id);
+    if (!s || s === LOCAL || links.get(s)?.direct || moved.has(s)) return;
+    moved.add(s);
+    // Only once it sends this phone its alerts itself: until then this PC's server sends them for it.
+    direct.call(id, 'GET', 'me').then((me) => {
+      if (!(me.push?.sends && me.push?.key_ok && me.push?.subscribed)) { console.log('[move]', id, 'not sending alerts itself yet: keeping', s); return; }
+      return api(`links/${encodeURIComponent(s)}/remove`, {}).then(
+        () => toast(`${labelOf(id)} now comes straight from its peerlink; its pairing through this PC is removed`),
+        (e) => { moved.delete(s); console.warn('[move]', s, e.message); });
+    }, (e) => { moved.delete(s); console.warn('[move]', id, e.message); });
+  }
   function setLinks(infos) {
     const ids = new Set(infos.map((i) => i.link || LOCAL));
     for (const id of [...links.keys()]) if (!ids.has(id) && !links.get(id)?.direct) { links.delete(id); dropLink(id, true); }
     for (const i of infos) { const id = i.link || LOCAL; if (!links.has(id)) links.set(id, { ...i, link: id }); else links.set(id, { ...links.get(id), label: i.label, url: i.url }); }
+    for (const m of links.values()) if (m.direct && m.status === 'active') moveDone(m.link);
     fixSel();
     onMachines?.();
     render();
@@ -588,6 +608,13 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
     d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
     d.addEventListener('close', () => d.remove());
     d.innerHTML = `<h2></h2><p class="hint-l st"></p>
+      <div class="pl-move" hidden><h3 class="pl-mm-h">Pair from this phone</h3>
+      <p class="hint-l pl-move-txt"></p>
+      <div class="pl-url-row"><input class="ag-q pl-move-inv" placeholder="Invite link (https)" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false"><button type="button" class="chip qr-btn2">Scan QR</button></div>
+      <div class="sheet-actions"><span class="grow"></span><button type="button" class="chip go pl-move-go" disabled>Pair from this phone</button></div></div>
+      <div class="pl-moved" hidden><h3 class="pl-mm-h">Paired from this phone too</h3>
+      <p class="hint-l">Its tab uses the phone’s own pairing. This pairing through this PC is only needed while that machine can’t send this phone alerts itself (see Alerts below).</p>
+      <div class="sheet-actions"><span class="grow"></span><button type="button" class="chip pl-moved-rm">Remove this PC’s pairing</button></div></div>
       <h3 class="pl-mm-h">Name</h3>
       <div class="pl-url-row"><input class="ag-q pl-name" maxlength="40" autocomplete="off"><button type="button" class="chip pl-name-save" disabled>Save</button></div>
       <div class="pl-alerts" hidden><h3 class="pl-mm-h">Alerts</h3>
@@ -603,7 +630,36 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
     const q = (s) => d.querySelector(s);
     q('h2').textContent = m.label || id;
     q('.st').textContent = [m.url, m.status === 'active' ? 'connected' : m.status].filter(Boolean).join(' · ');
-    const inp = q('.pl-invite'), go = q('.go'), err = q('.pl-add-err');
+    const inp = q('.pl-invite'), go = q('.sheet-actions:last-child .go'), err = q('.pl-add-err');
+    // Through this PC only: pair it from the phone. Once that pairing connects, this one is removed (moveDone).
+    if (toMove(m)) {
+      const box = q('.pl-move'), inv = q('.pl-move-inv'), mgo = q('.pl-move-go');
+      box.hidden = false;
+      q('.pl-move-txt').textContent = `${local ? 'This PC' : m.label || id} reaches this phone through this PC’s server, which is being retired. `
+        + `In ${local ? 'this PC’s' : 'its'} peerlink: Setup › Set up HTTPS (once), then Invite an app, and paste or scan the invite here. `
+        + (local ? 'This PC then comes straight from its peerlink, server up or not.' : 'Its pairing through this PC is removed once the new one connects.');
+      const okMove = () => { mgo.disabled = !isDirectUrl(inv.value); };
+      inv.addEventListener('input', okMove);
+      q('.qr-btn2').onclick = async () => {
+        const text = await scanQR({ title: 'Scan the invite QR code' });
+        if (text) { inv.value = text.trim(); okMove(); if (!mgo.disabled) mgo.click(); }
+      };
+      mgo.onclick = async () => {
+        mgo.disabled = true; mgo.textContent = 'Pairing…'; err.hidden = true;
+        try {
+          const info = await direct.pair(inv.value.trim(), local ? '' : m.label);
+          toast(`Paired with ${info.label} from this phone`);
+          alertsAfterPair(info);
+          d.close();
+        } catch (e) { err.textContent = e.message; err.hidden = false; mgo.textContent = 'Pair from this phone'; okMove(); }
+      };
+    } else if (!m.direct && !local && twinOf(id)) {
+      q('.pl-moved').hidden = false;
+      q('.pl-moved-rm').onclick = async () => {
+        try { await api(`links/${encodeURIComponent(id)}/remove`, {}); toast('Removed this PC’s pairing'); d.close(); }
+        catch (e) { err.textContent = e.message; err.hidden = false; }
+      };
+    }
     const addr = q('.pl-addr'), addrSave = q('.pl-addr-save');
     // Name: yours to choose; the pairing stays.
     const nm = q('.pl-name'), nmSave = q('.pl-name-save');
@@ -698,7 +754,9 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
     // One per machine (tabs, Sessions); all: every pairing, for the side panel.
     machines: ({ all = false } = {}) => (all ? [...links.values()] : shown()),
     // The other pairing of the same machine, if it is paired both ways.
-    twinOf(id) { const h = twins(); if (h.has(id)) return h.get(id); for (const [k, v] of h) if (v === id) return k; return null; },
+    twinOf,
+    // Machines still paired only through this PC's server: each should be paired from this phone.
+    toMove: () => [...links.values()].filter(toMove),
     selected: () => sel,
     load: () => load(),
     shown() { render(); },

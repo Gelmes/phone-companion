@@ -617,3 +617,9 @@ a.ref { color: var(--working); text-decoration: underline dotted; text-underline
 .active-idle { grid-column: 1 / -1; justify-self: center; margin-top: 4px; }
 .active-quiet { grid-column: 1 / -1; text-align: center; }
 #list[hidden], #remote-list[hidden], .active-list[hidden] { display: none; }
+
+/* Retiring the server: machines still paired through it */
+.pl-move-hint { margin: 2px 4px 6px; }
+.ws-term.pl-to-move .k { color: var(--accent); }
+.pl-move[hidden], .pl-moved[hidden] { display: none; }
+.pl-move .sheet-actions, .pl-moved .sheet-actions { margin-top: 8px; }

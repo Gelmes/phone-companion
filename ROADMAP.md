@@ -133,8 +133,8 @@ Spec: `docs/peerlink-app-api.md`. peerlink side built by its maintainer (0.9.144
   1. [x] This PC is its peerlink pairing, server up or not (0.50)
   2. [x] Answer from the notification for every machine (service worker → that machine's peerlink) (0.51)
   3. [x] Quiet / Off per kind in the service worker (0.52)
-  4. [ ] Opt-in "Your turn" alerts from peerlink (George)
-  5. [ ] Move machines off the server, then switch off its relay, hooks, hc and herdr code
+  4. [x] Opt-in "Your turn" alerts from peerlink (George, 0.9.156; app 0.53)
+  5. [ ] Move machines off the server (0.53: Pair from this phone, old pairing removed), then switch off its relay, hooks, hc and herdr code
   6. [ ] Side panel without the herdr layout
 - [x] Renfri on peerlink 0.9.155 (2026-12-02)
 - [x] Session cards from peerlink match This PC's: last reply, "Your turn", real last activity (0.47; peerlink 0.9.155)

@@ -821,6 +821,14 @@ function renderDrawer() {
   ms.innerHTML = '<div class="ws-name">Machines</div>';
   const STATUS = { active: 'connected', pending: 'waiting for approval', unpaired: 'not paired', down: 'can’t reach', off: 'switched off', checking: 'checking…' };
   const tabs = new Set(pl.machines().map((m) => m.link));
+  // Paired only through this PC's server, which is being retired: ⋯ › Pair from this phone.
+  const moving = new Set(pl.toMove().map((m) => m.link));
+  if (moving.size) {
+    const p = document.createElement('p');
+    p.className = 'ws-hint pl-move-hint';
+    p.textContent = `${moving.size === 1 ? 'One machine still reaches' : `${moving.size} machines still reach`} this phone through this PC’s server. Tap its ⋯ to pair it from this phone.`;
+    ms.appendChild(p);
+  }
   for (const m of pl.machines({ all: true })) {
     const b = document.createElement('button');
     b.className = 'ws-term';
@@ -830,7 +838,9 @@ function renderDrawer() {
     b.querySelector('.n').textContent = m.label || m.link;
     // Paired both ways: say which pairing each row is, and which one the tab uses.
     const twin = !!pl.twinOf(m.link);
-    b.querySelector('.k').textContent = [m.status === 'down' && m.serverOff ? 'server off' : STATUS[m.status] || m.status || '', twin && (m.direct ? 'from this phone' : 'through this PC'), twin && tabs.has(m.link) && 'tab'].filter(Boolean).join(' · ');
+    const move = moving.has(m.link);
+    b.querySelector('.k').textContent = [m.status === 'down' && m.serverOff ? 'server off' : STATUS[m.status] || m.status || '', twin && (m.direct ? 'from this phone' : 'through this PC'), twin && tabs.has(m.link) && 'tab', move && 'pair from this phone'].filter(Boolean).join(' · ');
+    b.classList.toggle('pl-to-move', move);
     b.addEventListener('click', () => { closeDrawer(); if (current.view !== 'inbox') go('#/'); showMachine(m.link); });
     // ⋯: pair again (e.g. for more permissions) or remove it.
     const more = document.createElement('button');
@@ -1139,10 +1149,20 @@ async function directPush(link, { check = false } = {}) {
   if (r.sends) toast(`${label} now sends alerts to this phone itself`);
   return r.sends ? { text: `${label} sends alerts to this phone itself.`, canSetUp: false, sends: true } : fail(`${label} took the subscription but isn’t sending (${r.why || 'no reason given'}).`);
 }
+// "Waiting idle" and "Every finished turn": each machine paired from this phone sends them only if asked (peerlink
+// 0.9.156, push/prefs). Off asks for none; Quiet and Buzz ask, and the service worker applies the level.
+function turnPrefs(link, p = localPrefs()) {
+  return pl.call(link, 'push/prefs', { your_turn: p.idle !== 'off', done: p.done !== 'off' }, 'POST')
+    .catch((e) => console.warn('[push] prefs', link, e.status === 404 ? 'peerlink older than 0.9.156' : e.message));
+}
+function turnPrefsAll(p) {
+  for (const m of pl.machines({ all: true })) if (pl.isDirect(m.link) && m.status === 'active') turnPrefs(m.link, p);
+}
 async function directPushAll() {
   for (const m of pl.machines({ all: true })) {
     if (!pl.isDirect(m.link) || m.status !== 'active' || pushDone.has(m.link)) continue;
     pushDone.add(m.link);   // once per app start; a failure tries again next time
+    turnPrefs(m.link);
     directPush(m.link).then((r) => console.log('[push]', m.link, r.text), (e) => console.warn('[push] direct', m.link, e.message));
   }
 }
@@ -1186,6 +1206,7 @@ async function notifySheet() {
         navigator.vibrate?.(8);
         prefs = { ...prefs, [k]: v }; draw();
         keepPrefs(prefs);
+        if (k === 'idle' || k === 'done') turnPrefsAll(prefs);
         if (server !== 'down') fetch('/api/notify-prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [k]: v }) }).catch(() => {});
       };
       seg.append(o);
@@ -1287,6 +1308,8 @@ function loadState() {
   }).catch(() => serverDown());
 }
 keepPrefs(localPrefs());
+// The server's copy wins while it runs (the sheet keeps both in step).
+fetch('/api/notify-prefs').then((r) => (r.ok ? r.json() : null)).then((p) => { if (p) { keepPrefs({ ...localPrefs(), ...p }); } }).catch(() => {});
 setSessView(sessView);   // here: it draws, which needs everything above
 route();
 loadState();
