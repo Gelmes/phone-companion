@@ -901,7 +901,12 @@ $('#open-devices').addEventListener('click', openDevices);
 let usageMod = null;
 $('#open-usage').addEventListener('click', async () => {
   closeDrawer();
-  usageMod ||= (await import('./usage.js')).createUsage({ toast });
+  usageMod ||= (await import('./usage.js')).createUsage({
+    toast,
+    // Other machines: the ones with a tab (one per machine even when paired both ways), connected.
+    machines: () => pl.machines().filter((m) => m.link !== 'local' && m.status === 'active'),
+    fetch: (link) => pl.call(link, 'usage'),
+  });
   usageMod.open();
 });
 devSheet.querySelector('.done').addEventListener('click', () => devSheet.close());

@@ -506,6 +506,8 @@ async function plRoute(p, req, res, url, pl) {
     const { to, text, kind } = await readBody(req);
     return relay(await pl.call('POST', 'send', { to, text, kind: kind === 'task' ? 'task' : 'message' }));
   }
+  // That machine's Claude Code usage, from its own transcripts (peerlink 0.9.153).
+  if (p === 'usage' && get) return relay(await pl.call('GET', 'usage', null, { timeout: 60_000 }));
   // Every live terminal on that machine, shells too (peerlink 0.9.148).
   if (p === 'terminals' && get) return relay(await pl.call('GET', 'terminals'));
   if (p === 'peers' && get) {

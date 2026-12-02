@@ -7,6 +7,11 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.42.0
+
+- Usage on other machines: the Usage sheet has a row to pick This PC or any connected machine, and shows that machine's Claude Code usage from its own transcripts. Needs peerlink 0.9.153 there (`GET usage`); older ones say so.
+- Fixed: 0.40.0's Notifications sheet changed the look of the segmented buttons everywhere (Sessions filters, Agents/Tasks, drawer). Its style now applies to that sheet only.
+
 ## 0.41.0
 
 - Shells on other machines: a machine's Agents tab now lists its plain terminals (shells, not agents) under "Shells on <machine>". Tap one to watch or drive it in the terminal view. Uses peerlink's `GET terminals` and terminal tickets (0.9.148), from the phone or through this PC.

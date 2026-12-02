@@ -8,20 +8,47 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const fmt = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-export function createUsage({ toast }) {
+// machines(): other connected machines [{ link, label }]; fetch(link): that machine's usage through its peerlink.
+export function createUsage({ toast, machines = () => [], fetch: fetchRemote = null }) {
   const sheet = $('#usage-sheet');
   const body = $('#usage-body');
   $('.done', sheet).onclick = () => sheet.close();
   let range = 'today';
+  let which = null;   // null: This PC; else a machine's link
+  let label = 'this PC';
+
+  // This PC, then each connected machine: whose usage the sheet shows.
+  function picker() {
+    const ms = fetchRemote ? machines() : [];
+    if (!ms.length) return null;
+    const seg = el('div', 'seg u-machines');
+    for (const [id, name] of [[null, 'This PC'], ...ms.map((m) => [m.link, m.label || m.link])]) {
+      const b = el('button', '', name); b.type = 'button'; b.classList.toggle('on', which === id);
+      b.onclick = () => { if (which === id) return; which = id; label = id ? name : 'this PC'; load(); };
+      seg.append(b);
+    }
+    return seg;
+  }
 
   async function load() {
-    body.replaceChildren(el('p', 'diff-msg', 'Reading transcripts…'));
+    const pick = picker();
+    body.replaceChildren(...[pick, el('p', 'diff-msg', 'Reading transcripts…')].filter(Boolean));
     let d;
+    const asked = which;
     try {
-      const r = await fetch('/api/usage');
-      d = await r.json();
-      if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
-    } catch (e) { body.replaceChildren(el('p', 'diff-msg', `Could not load usage: ${e.message}`)); return; }
+      if (which) {
+        try { d = await fetchRemote(which); }
+        catch (e) { throw new Error(e.status === 404 ? `${label}’s peerlink can’t report usage yet (needs 0.9.153)` : e.message); }
+      } else {
+        const r = await fetch('/api/usage');
+        d = await r.json();
+        if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+      }
+    } catch (e) {
+      if (asked !== which) return;
+      body.replaceChildren(...[picker(), el('p', 'diff-msg', `Could not load usage: ${e.message}`)].filter(Boolean)); return;
+    }
+    if (asked !== which) return;   // picked another machine meanwhile
     render(d);
   }
 
@@ -76,6 +103,8 @@ export function createUsage({ toast }) {
 
   function render(d) {
     body.replaceChildren();
+    const pick = picker();
+    if (pick) body.append(pick);
     if (d.limit) {
       const until = d.limit.until || d.limit.reset || d.limit.resets_at;
       const when = until ? new Date((until > 1e12 ? until : until * 1000)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : null;
@@ -91,7 +120,7 @@ export function createUsage({ toast }) {
       seg.append(b);
     }
     body.append(seg, ranked('By model', d[range].models), ranked('By project', d[range].projects));
-    body.append(el('p', 'u-foot', 'Tokens = input + output + cache writes, from Claude Code transcripts on this PC. Cache reads are counted apart. Plan limit percentages aren\'t shown: Claude Code doesn\'t report them here.'));
+    body.append(el('p', 'u-foot', `Tokens = input + output + cache writes, from Claude Code transcripts on ${label}. Cache reads are counted apart. Plan limit percentages aren\'t shown: Claude Code doesn’t report them here.`));
   }
 
   return { open() { if (!sheet.open) sheet.showModal(); load(); } };
