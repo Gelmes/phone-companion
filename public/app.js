@@ -945,7 +945,8 @@ async function directPush(link, { check = false } = {}) {
   if (k.publicKey !== v.publicKey) {
     toast(`Press OK on ${label}’s screen so it can send alerts to this phone`);
     try { await pl.call(link, 'push/key', v, 'POST'); }
-    catch (e) { return fail(e.body?.step_up ? `${label} didn’t allow it (Cancel, or nobody pressed OK within a minute).` : `${label}: ${e.message}`); }
+    // peerlink says why: Cancel, nobody answered, another question already showing, no screen to ask on.
+    catch (e) { return fail(e.body?.step_up ? `${label} didn’t allow it — ${e.message.replace(/^not allowed on this machine's screen \((.*)\)$/, '$1')}. The OK/Cancel box shows on ${label}’s own desktop (it may open behind other windows: look for a flashing peerlink icon in its taskbar).` : `${label}: ${e.message}`); }
   }
   const r = await pl.call(link, 'push/subscribe', { subscription: sub.toJSON() }, 'POST');
   selfPush(!!r.sends);

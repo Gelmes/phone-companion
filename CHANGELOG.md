@@ -7,6 +7,11 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.35.1 — 2026-12-02
+
+- Setting up alerts says peerlink's own reason when the machine doesn't allow it, and where its OK box is (that
+  machine's desktop, possibly behind other windows).
+
 ## 0.35.0 — 2026-12-02
 
 - **Rename a machine** from its ⋯ menu in the side panel (Name › Save); the pairing stays. This PC keeps its name.
