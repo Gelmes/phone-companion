@@ -337,7 +337,16 @@ function remoteChat(link, id) {
   return {
     key: `${link}/${id}`, label,
     load: (after) => pl.call(link, `${path}/transcript${after != null ? `?after=${encodeURIComponent(after)}` : ''}`),
-    type: (text) => pl.call(link, `${path}/type`, { text }, 'POST'),
+    // No terminal peerlink can type into there (not herdr or tmux): the text goes as a peerlink message instead,
+    // as the Peerlink tab sends it; the agent reads it at its next turn (an idle one starts one).
+    type: async (text) => {
+      try { return await pl.call(link, `${path}/type`, { text }, 'POST'); } catch (e) {
+        if (e.body?.state !== 'no-terminal') throw e;
+        const row = remote.get(link)?.sessions?.get(id);
+        await pl.call(link, 'send', { to: row?.name || id, text, kind: 'message' }, 'POST');
+        return { asMessage: true };
+      }
+    },
     keys: (keys) => pl.call(link, `${path}/keys`, { keys }, 'POST'),
     prompt: (body) => {
       const row = remote.get(link)?.sessions?.get(id);
@@ -402,8 +411,9 @@ function remoteSessionCard(link, x) {
   el.querySelector('.branch').textContent = x.branch ? `⎇ ${x.branch}` : '';
   statePill(el.querySelector('.state'), REMOTE_STATE(x));
   el.querySelector('.when').textContent = x.last_activity ? ago(x.last_activity * 1000) : '';
-  el.querySelector('.meta').textContent = [(x.cwd || '').split(/[\\/]/).pop(), x.place, x.title].filter(Boolean).join(' · ');
-  el.querySelector('.msg-preview').textContent = '';
+  el.querySelector('.meta').textContent = [(x.cwd || '').split(/[\\/]/).pop(), x.place].filter(Boolean).join(' · ');
+  // Its summary (peerlink's headline), where a This PC card shows its last message.
+  el.querySelector('.msg-preview').textContent = x.title || '';
   if (x.prompt) {
     const a = { ...x.prompt, terminal: null, questions: x.prompt.questions || undefined };
     fillApproval(el.querySelector('.approval'), a, {

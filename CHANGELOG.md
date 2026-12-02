@@ -7,6 +7,14 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.37.1 — 2026-12-02
+
+- **Chats with agents in a plain terminal**: on a machine whose agent runs outside herdr or tmux (so peerlink
+  can't type into it), a reply now goes as a peerlink message, as the Peerlink tab sends it, instead of failing
+  with "no terminal to type into". It reaches the agent at its next turn.
+- **Summaries on other machines' session cards**: each card shows the agent's summary under its name, like the
+  older cards did.
+
 ## 0.37.0 — 2026-12-02
 
 For peerlink 0.9.149:

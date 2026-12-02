@@ -323,7 +323,10 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
   async function sendText(text, bubble) {
     bubble.classList.remove('failed');
     if (remote) {
-      try { await remote.type(text); } catch (e) {
+      try {
+        const r = await remote.type(text);
+        if (r?.asMessage && !remote.toldMessage) { remote.toldMessage = true; toast(`Sent as a peerlink message: its terminal on ${remote.label} isn’t one the app can type into`); }
+      } catch (e) {
         bubble.classList.add('failed'); play('error');
         const st = e.body?.state;
         toast(e.status === 404 ? `${remote.label}’s peerlink can’t take replies yet (needs its chat update)`
