@@ -196,6 +196,7 @@ function cardFor(s) {
     el.querySelector('.allow').addEventListener('click', (e) => { e.stopPropagation(); answer(el, 'allow'); });
     el.querySelector('.deny').addEventListener('click', (e) => { e.stopPropagation(); answer(el, 'deny'); });
     el.addEventListener('click', () => go(`#/s/${s.terminal}`));
+    el.dataset.pinKey = `local:${s.terminal}`;
   }
   const ans = s.approval && optimistic.get(s.approval.id);
   el.dataset.state = s.state;
@@ -212,6 +213,7 @@ function cardFor(s) {
   el.querySelector('.meta').textContent = [s.name && s.folder, s.where, s.title].filter(Boolean).join(' · ');
   el.querySelector('.msg-preview').textContent = s.lastMessage || '';
   if (s.approval) fillApproval(el.querySelector('.approval'), s.approval, { openTerminal: (t) => go(`#/t/${t}`), toast });
+  pinUI(el, `local:${s.terminal}`);
   return el;
 }
 
@@ -266,6 +268,28 @@ setInterval(() => {
 // ---------- grouping: machine, then space, each foldable ----------
 const folds = foldStore('pc.sessions.folded');
 const spaceName = (x) => (x.space && x.space !== 'default' ? x.space : 'No space');
+// ---------- pins: sessions kept at the top (Active first; first in their space in By space) ----------
+// Kept on this phone: "local:<terminal>" for This PC's server list, "<machine>:<agent id>" for the others.
+const pins = new Set((() => { try { return JSON.parse(localStorage.getItem('pc.pins') || '[]'); } catch { return []; } })());
+const pinKey = (link, x) => `${link}:${x.terminal || x.id}`;
+function pinUI(el, key) {
+  const on = pins.has(key);
+  el.classList.toggle('pinned', on);
+  const b = el.querySelector('.pin');
+  b.setAttribute('aria-pressed', String(on));
+  b.title = on ? 'Unpin' : 'Pin to the top';
+  b.setAttribute('aria-label', b.title);
+  b.onclick = (e) => {
+    e.stopPropagation();
+    navigator.vibrate?.(8);
+    if (pins.has(key)) pins.delete(key); else pins.add(key);
+    try { localStorage.setItem('pc.pins', JSON.stringify([...pins])); } catch {}
+    toast(pins.has(key) ? 'Pinned to the top' : 'Unpinned');
+    redrawSessions();
+  };
+  return el;
+}
+
 function grouped(link, label, items, card, isWorking, needsMe) {
   const out = [];
   const count = (list) => ({ total: list.length, working: list.filter(isWorking).length, needs: list.filter(needsMe).length });
@@ -283,7 +307,8 @@ function grouped(link, label, items, card, isWorking, needsMe) {
     const sFolded = folds.has(sk);
     out.push(foldHead({ label: space, folded: sFolded, key: sk, ...count(list),
       onToggle: () => { folds.toggle(sk); redrawSessions(); } }));
-    if (!sFolded) for (const x of list) out.push(card(x));
+    const pinned = list.filter((x) => pins.has(pinKey(link, x)));
+    if (!sFolded) for (const x of [...pinned, ...list.filter((x) => !pinned.includes(x))]) out.push(card(x));
   }
   return out;
 }
@@ -450,6 +475,7 @@ function remoteSessionCard(link, x) {
     });
   }
   el.addEventListener('click', () => go(`#/r/${encodeURIComponent(link)}/${encodeURIComponent(x.id)}`));
+  pinUI(el, pinKey(link, x));
   return el;
 }
 
@@ -510,17 +536,17 @@ function drawActive() {
   if (box.contains(document.activeElement) && document.activeElement.matches('input, textarea')) return;
   const items = [];
   if (serverList()) {
-    for (const s of sessions) items.push({ rank: RANK[s.approval ? 'needs-approval' : s.state] ?? 3, at: s.at || 0, card: () => machineTag(cardFor(s), 'This PC') });
+    for (const s of sessions) items.push({ pin: pins.has(pinKey('local', s)), rank: RANK[s.approval ? 'needs-approval' : s.state] ?? 3, at: s.at || 0, card: () => machineTag(cardFor(s), 'This PC') });
   }
   for (const [link, m] of remote) {
     if (!m.sessions) continue;
     for (const x of m.sessions.values()) {
-      items.push({ rank: RANK[REMOTE_STATE(x)] ?? 3, at: (x.last_activity || 0) * 1000, card: () => machineTag(remoteSessionCard(link, x), m.label || link) });
+      items.push({ pin: pins.has(pinKey(link, x)), rank: RANK[REMOTE_STATE(x)] ?? 3, at: (x.last_activity || 0) * 1000, card: () => machineTag(remoteSessionCard(link, x), m.label || link) });
     }
   }
-  items.sort((a, b) => a.rank - b.rank || b.at - a.at);
+  items.sort((a, b) => b.pin - a.pin || a.rank - b.rank || b.at - a.at);
   const now = Date.now();
-  const live = items.filter((i) => i.rank < 3 || now - i.at < RECENT_MS);
+  const live = items.filter((i) => i.pin || i.rank < 3 || now - i.at < RECENT_MS);
   const idle = items.filter((i) => !live.includes(i));
   const out = live.map((i) => i.card());
   if (!items.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'No agents running.'; out.push(p); }
@@ -859,10 +885,15 @@ function renderDrawer() {
   ms.appendChild(add);
   nav.appendChild(ms);
 
-  nav.appendChild(seg);
-  const hint = document.createElement('p');
-  hint.className = 'ws-hint'; hint.textContent = GROUP_HINT[groupBy];
-  nav.appendChild(hint);
+  // This PC's herdr layout (from its server, while it runs).
+  if (workspaces.length) {
+    const h = document.createElement('div'); h.className = 'ws-machine'; h.textContent = 'This PC';
+    nav.appendChild(h);
+    nav.appendChild(seg);
+    const hint = document.createElement('p');
+    hint.className = 'ws-hint'; hint.textContent = GROUP_HINT[groupBy];
+    nav.appendChild(hint);
+  }
 
   for (const ws of groupBy === 'space' ? bySpace(workspaces) : workspaces) {
     const sec = document.createElement('div');
@@ -910,9 +941,57 @@ function renderDrawer() {
     }
     nav.appendChild(sec);
   }
+  // Every other machine: its agents (Sessions' list of it) and its plain shells, each opening as on This PC.
+  for (const m of pl.machines()) {
+    if (m.link === 'local' || m.status !== 'active') continue;
+    if (pl.twinOf(m.link) === 'local' && workspaces.length) continue;   // This PC, already above
+    const sec = document.createElement('div');
+    sec.className = 'ws';
+    const h = document.createElement('div'); h.className = 'ws-machine'; h.textContent = m.label || m.link;
+    nav.appendChild(h);
+    const rows = [...(remote.get(m.link)?.sessions?.values() || [])]
+      .sort((a, b) => pins.has(pinKey(m.link, b)) - pins.has(pinKey(m.link, a)) || (RANK[REMOTE_STATE(a)] ?? 3) - (RANK[REMOTE_STATE(b)] ?? 3) || String(a.name).localeCompare(String(b.name)));
+    if (rows.length) { const n = document.createElement('div'); n.className = 'ws-name'; n.textContent = 'Agents'; sec.appendChild(n); }
+    for (const x of rows) {
+      const b = document.createElement('button');
+      b.className = 'ws-term';
+      b.dataset.state = REMOTE_STATE(x);
+      b.classList.toggle('current', current.remote?.link === m.link && current.remote?.id === x.id);
+      b.innerHTML = '<span class="dot"></span><span class="n"></span><span class="k claude"></span>';
+      b.querySelector('.n').textContent = `${pins.has(pinKey(m.link, x)) ? '📌 ' : ''}${x.name || (x.cwd || '').split(/[\\/]/).pop() || x.id}`;
+      b.querySelector('.k').textContent = x.space && x.space !== 'default' ? x.space : 'claude';
+      if (x.state === 'working') b.querySelector('.k').insertAdjacentHTML('beforebegin', '<span class="bars" title="Working"><i></i><i></i><i></i></span>');
+      b.addEventListener('click', () => { closeDrawer(); go(`#/r/${encodeURIComponent(m.link)}/${encodeURIComponent(x.id)}`); });
+      sec.appendChild(b);
+    }
+    const sh = drawerShells.get(m.link) || [];
+    if (sh.length) { const n = document.createElement('div'); n.className = 'ws-name'; n.textContent = 'Shells'; sec.appendChild(n); }
+    for (const t of sh) {
+      const b = document.createElement('button');
+      b.className = 'ws-term';
+      b.innerHTML = '<span class="dot"></span><span class="n"></span><span class="k"></span>';
+      b.querySelector('.n').textContent = t.name || t.id;
+      b.querySelector('.k').textContent = [t.kind, (t.cwd || '').split(/[\\/]/).pop()].filter(Boolean).join(' · ');
+      b.addEventListener('click', () => { closeDrawer(); go(`#/rts/${encodeURIComponent(m.link)}/${encodeURIComponent(t.id)}`); });
+      sec.appendChild(b);
+    }
+    if (!rows.length && !sh.length) { const p = document.createElement('p'); p.className = 'ws-hint'; p.textContent = 'No agents or shells running.'; sec.appendChild(p); }
+    nav.appendChild(sec);
+  }
 }
 
-function openDrawer() { fetch('/api/workspaces').catch(() => {}); renderDrawer(); drawer.classList.add('open'); drawer.setAttribute('aria-hidden', 'false'); navigator.vibrate?.(6); }
+// Other machines' plain shells for the side panel: fetched as it opens (their agents come from Sessions' list).
+const drawerShells = new Map();
+function loadDrawerShells() {
+  for (const m of pl.machines()) {
+    if (m.link === 'local' || m.status !== 'active') continue;
+    pl.call(m.link, 'terminals').then((r) => {
+      drawerShells.set(m.link, (r.terminals || []).filter((t) => t.kind !== 'claude' && !t.agent));
+      if (drawer.classList.contains('open')) renderDrawer();
+    }, () => {});
+  }
+}
+function openDrawer() { fetch('/api/workspaces').catch(() => {}); loadDrawerShells(); loadRemote(); renderDrawer(); drawer.classList.add('open'); drawer.setAttribute('aria-hidden', 'false'); navigator.vibrate?.(6); }
 function closeDrawer() { drawer.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true'); }
 $('#menu').addEventListener('click', openDrawer);
 $('#drawer-close').addEventListener('click', closeDrawer);

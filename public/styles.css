@@ -631,3 +631,14 @@ a.ref { color: var(--working); text-decoration: underline dotted; text-underline
 .card .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .card .chips:not(:has(> :not([hidden]))) { display: none; }
 .active-list .card .chips .space.machine { margin-left: 0; }
+
+/* Pin: a session kept at the top */
+.card .chips { align-items: center; }
+.card .chips:not(:has(> :not([hidden]))) { display: flex; }
+.card .pin { margin-left: auto; display: grid; place-items: center; width: 30px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: var(--faint); opacity: .55; cursor: pointer; }
+.card .pin:hover { opacity: 1; }
+.card.pinned .pin { color: var(--accent); opacity: 1; }
+.card.pinned { box-shadow: inset 3px 0 0 var(--accent); }
+/* Side panel: one heading per machine */
+.ws-machine { margin: 14px 4px 2px; font-size: 13px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 6px; }
+.ws-machine::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
