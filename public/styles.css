@@ -626,3 +626,8 @@ a.ref { color: var(--working); text-decoration: underline dotted; text-underline
 
 /* Info cards: Dismiss to say you read it */
 .pl-info-btns { display: flex; justify-content: flex-end; }
+
+/* Session cards: space and machine pills on their own row under the name, so the name gets the width */
+.card .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.card .chips:not(:has(> :not([hidden]))) { display: none; }
+.active-list .card .chips .space.machine { margin-left: 0; }

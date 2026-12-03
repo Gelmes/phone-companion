@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.54.1
+
+- Session cards: the space and machine pills sit on their own row under the agent's name, so the name gets the card's width instead of being cut to one letter.
+
 ## 0.54.0
 
 - Info messages (FYIs) are no longer marked read just by being on screen. They stay in Needs me, under **Info**, until you tap **Dismiss** on the card (or **Dismiss all**), which also clears them from that machine's Inbox (peerlink 0.9.157 keeps Inbox FYIs until dismissed). Every info card has Dismiss, in All too.
