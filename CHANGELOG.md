@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.55.1
+
+- Swiping back to Sessions scrolls the tab row so the Sessions tab shows in full (it was left cut off under the menu button). The first and last tabs now scroll the row to its edge.
+
 ## 0.55.0
 
 - **Pin** a session to the top: the pin at the right of a card's pill row. Pinned sessions come first in Active (and never fold into "idle"), first in their space in By space, and first in the side panel; they get an accent edge. Kept on this phone.

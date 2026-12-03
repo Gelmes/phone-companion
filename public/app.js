@@ -91,7 +91,17 @@ function setTab(t) {
   $('#pl').hidden = t !== 'pl';
   if (t === 'pl') pl.shown(); else pl.hidden();
   drawPlTabs();
-  $('#pl-tabs .tab.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  showOnTab();
+}
+// Keep the current tab fully in view in the tab row (Sessions too: it sits outside #pl-tabs). The first and
+// last tabs scroll the row right to its edge, so they never show cut off.
+function showOnTab() {
+  const nav = $('header .tabs'), on = $('header .tabs .tab.on');
+  if (!nav || !on) return;
+  const all = [...nav.querySelectorAll('.tab')];
+  if (on === all[0]) nav.scrollTo({ left: 0, behavior: 'smooth' });
+  else if (on === all[all.length - 1]) nav.scrollTo({ left: nav.scrollWidth, behavior: 'smooth' });
+  else on.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
 }
 $('#tab-sessions').addEventListener('click', () => { navigator.vibrate?.(6); setTab('sessions'); });
 setTab(tab);
