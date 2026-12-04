@@ -834,10 +834,17 @@ function bySpace(list) {
   }
   return [...spaces].map(([name, terminals]) => ({ name, tabs: [{ tab: '', terminals }] }));
 }
+// Compact: one flat list of agents, then one of shells, no workspaces or tabs.
+function compact(list) {
+  const all = list.flatMap((ws) => ws.tabs.flatMap((tab) => tab.terminals.map((t) => ({ ...t, place: [ws.name === 'Headless' ? null : ws.name, tab.tab].filter(Boolean).join(' › ') }))));
+  return [{ name: 'Agents', tabs: [{ tab: '', terminals: all.filter((t) => t.kind === 'claude') }] },
+          { name: 'Shells', tabs: [{ tab: '', terminals: all.filter((t) => t.kind !== 'claude') }] }].filter((g) => g.tabs[0].terminals.length);
+}
 
 const GROUP_HINT = {
   herdr: 'As the herdr window shows them: workspace, then tab. “Headless” runs in hc with no herdr pane.',
   space: 'By peerlink space.',
+  compact: 'Agents, then shells: one short list per machine.',
 };
 
 function renderDrawer() {
@@ -845,7 +852,7 @@ function renderDrawer() {
   nav.replaceChildren();
   const seg = document.createElement('div');
   seg.className = 'seg';
-  for (const [id, label] of [['herdr', 'herdr'], ['space', 'Spaces']]) {
+  for (const [id, label] of [['herdr', 'Tabs'], ['space', 'Spaces'], ['compact', 'Compact']]) {
     const b = document.createElement('button');
     b.type = 'button'; b.textContent = label; b.classList.toggle('on', groupBy === id);
     b.addEventListener('click', () => { groupBy = id; try { localStorage.setItem('pc.drawer.group', id); } catch {} renderDrawer(); });
@@ -895,17 +902,21 @@ function renderDrawer() {
   ms.appendChild(add);
   nav.appendChild(ms);
 
-  // This PC's herdr layout (from its server, while it runs).
-  if (workspaces.length) {
-    const h = document.createElement('div'); h.className = 'ws-machine'; h.textContent = 'This PC';
-    nav.appendChild(h);
+  // One view switch for every machine below: Tabs (herdr's layout), Spaces, or Compact.
+  const others = pl.machines().filter((m) => m.link !== 'local' && m.status === 'active' && !(pl.twinOf(m.link) === 'local' && workspaces.length));
+  if (workspaces.length || others.length) {
     nav.appendChild(seg);
     const hint = document.createElement('p');
     hint.className = 'ws-hint'; hint.textContent = GROUP_HINT[groupBy];
     nav.appendChild(hint);
   }
+  // This PC's layout (from its server, while it runs).
+  if (workspaces.length) {
+    const h = document.createElement('div'); h.className = 'ws-machine'; h.textContent = 'This PC';
+    nav.appendChild(h);
+  }
 
-  for (const ws of groupBy === 'space' ? bySpace(workspaces) : workspaces) {
+  for (const ws of groupBy === 'space' ? bySpace(workspaces) : groupBy === 'compact' ? compact(workspaces) : workspaces) {
     const sec = document.createElement('div');
     sec.className = 'ws';
     sec.innerHTML = '<div class="ws-name"></div>';
@@ -920,7 +931,7 @@ function renderDrawer() {
         b.innerHTML = '<span class="dot"></span><span class="n"></span><span class="k"></span>';
         b.querySelector('.n').textContent = t.name || t.title || t.folder || t.terminal;
         const k = b.querySelector('.k');
-        k.textContent = groupBy === 'space' ? (t.place || 'headless') : (t.space ? `${t.kind} · ${t.space}` : t.kind);
+        k.textContent = groupBy === 'space' ? (t.place || 'headless') : groupBy === 'compact' ? (t.kind === 'claude' ? (t.space || 'claude') : t.kind) : (t.space ? `${t.kind} · ${t.space}` : t.kind);
         k.classList.toggle('claude', t.kind === 'claude');
         if (t.state === 'working') k.insertAdjacentHTML('beforebegin', '<span class="bars" title="Working"><i></i><i></i><i></i></span>');
         // The same conversation open twice (peerlink's roster): a badge that closes the extra one.
@@ -952,24 +963,27 @@ function renderDrawer() {
     nav.appendChild(sec);
   }
   // Every other machine: its agents (Sessions' list of it) and its plain shells, each opening as on This PC.
-  for (const m of pl.machines()) {
-    if (m.link === 'local' || m.status !== 'active') continue;
-    if (pl.twinOf(m.link) === 'local' && workspaces.length) continue;   // This PC, already above
+  for (const m of others) {
     const sec = document.createElement('div');
     sec.className = 'ws';
     const h = document.createElement('div'); h.className = 'ws-machine'; h.textContent = m.label || m.link;
     nav.appendChild(h);
     const rows = [...(remote.get(m.link)?.sessions?.values() || [])]
       .sort((a, b) => pins.has(pinKey(m.link, b)) - pins.has(pinKey(m.link, a)) || (RANK[REMOTE_STATE(a)] ?? 3) - (RANK[REMOTE_STATE(b)] ?? 3) || String(a.name).localeCompare(String(b.name)));
-    if (rows.length) { const n = document.createElement('div'); n.className = 'ws-name'; n.textContent = 'Agents'; sec.appendChild(n); }
+    // Spaces: a heading per peerlink space. Tabs and Compact: one Agents list (peerlink doesn't send herdr's tabs yet).
+    const spaceOf = (x) => (x.space && x.space !== 'default' ? x.space : 'No space');
+    if (groupBy === 'space') rows.sort((a, b) => spaceOf(a).localeCompare(spaceOf(b)));
+    let lastHead = null;
     for (const x of rows) {
+      const head = groupBy === 'space' ? spaceOf(x) : 'Agents';
+      if (head !== lastHead) { const n = document.createElement('div'); n.className = 'ws-name'; n.textContent = head; sec.appendChild(n); lastHead = head; }
       const b = document.createElement('button');
       b.className = 'ws-term';
       b.dataset.state = REMOTE_STATE(x);
       b.classList.toggle('current', current.remote?.link === m.link && current.remote?.id === x.id);
       b.innerHTML = '<span class="dot"></span><span class="n"></span><span class="k claude"></span>';
       b.querySelector('.n').textContent = `${pins.has(pinKey(m.link, x)) ? '📌 ' : ''}${x.name || (x.cwd || '').split(/[\\/]/).pop() || x.id}`;
-      b.querySelector('.k').textContent = x.space && x.space !== 'default' ? x.space : 'claude';
+      b.querySelector('.k').textContent = groupBy !== 'space' && x.space && x.space !== 'default' ? x.space : 'claude';
       if (x.state === 'working') b.querySelector('.k').insertAdjacentHTML('beforebegin', '<span class="bars" title="Working"><i></i><i></i><i></i></span>');
       b.addEventListener('click', () => { closeDrawer(); go(`#/r/${encodeURIComponent(m.link)}/${encodeURIComponent(x.id)}`); });
       sec.appendChild(b);

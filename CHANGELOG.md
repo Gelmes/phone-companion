@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.56.0
+
+- Side panel: one view switch for every machine, Tabs (herdr's workspaces and tabs), Spaces (by peerlink space) or Compact (agents, then shells, one short list per machine). Other machines show Tabs as the compact list until their peerlink sends herdr's layout.
+
 ## 0.55.1
 
 - Swiping back to Sessions scrolls the tab row so the Sessions tab shows in full (it was left cut off under the menu button). The first and last tabs now scroll the row to its edge.
