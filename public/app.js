@@ -968,15 +968,8 @@ function renderDrawer() {
     sec.className = 'ws';
     const h = document.createElement('div'); h.className = 'ws-machine'; h.textContent = m.label || m.link;
     nav.appendChild(h);
-    const rows = [...(remote.get(m.link)?.sessions?.values() || [])]
-      .sort((a, b) => pins.has(pinKey(m.link, b)) - pins.has(pinKey(m.link, a)) || (RANK[REMOTE_STATE(a)] ?? 3) - (RANK[REMOTE_STATE(b)] ?? 3) || String(a.name).localeCompare(String(b.name)));
-    // Spaces: a heading per peerlink space. Tabs and Compact: one Agents list (peerlink doesn't send herdr's tabs yet).
-    const spaceOf = (x) => (x.space && x.space !== 'default' ? x.space : 'No space');
-    if (groupBy === 'space') rows.sort((a, b) => spaceOf(a).localeCompare(spaceOf(b)));
-    let lastHead = null;
-    for (const x of rows) {
-      const head = groupBy === 'space' ? spaceOf(x) : 'Agents';
-      if (head !== lastHead) { const n = document.createElement('div'); n.className = 'ws-name'; n.textContent = head; sec.appendChild(n); lastHead = head; }
+    const head = (text, cls = 'ws-name') => { const n = document.createElement('div'); n.className = cls; n.textContent = text; sec.appendChild(n); };
+    const agentRow = (x) => {
       const b = document.createElement('button');
       b.className = 'ws-term';
       b.dataset.state = REMOTE_STATE(x);
@@ -987,10 +980,8 @@ function renderDrawer() {
       if (x.state === 'working') b.querySelector('.k').insertAdjacentHTML('beforebegin', '<span class="bars" title="Working"><i></i><i></i><i></i></span>');
       b.addEventListener('click', () => { closeDrawer(); go(`#/r/${encodeURIComponent(m.link)}/${encodeURIComponent(x.id)}`); });
       sec.appendChild(b);
-    }
-    const sh = drawerShells.get(m.link) || [];
-    if (sh.length) { const n = document.createElement('div'); n.className = 'ws-name'; n.textContent = 'Shells'; sec.appendChild(n); }
-    for (const t of sh) {
+    };
+    const shellRow = (t) => {
       const b = document.createElement('button');
       b.className = 'ws-term';
       b.innerHTML = '<span class="dot"></span><span class="n"></span><span class="k"></span>';
@@ -998,18 +989,62 @@ function renderDrawer() {
       b.querySelector('.k').textContent = [t.kind, (t.cwd || '').split(/[\\/]/).pop()].filter(Boolean).join(' · ');
       b.addEventListener('click', () => { closeDrawer(); go(`#/rts/${encodeURIComponent(m.link)}/${encodeURIComponent(t.id)}`); });
       sec.appendChild(b);
+    };
+    const rows = [...(remote.get(m.link)?.sessions?.values() || [])]
+      .sort((a, b) => pins.has(pinKey(m.link, b)) - pins.has(pinKey(m.link, a)) || (RANK[REMOTE_STATE(a)] ?? 3) - (RANK[REMOTE_STATE(b)] ?? 3) || String(a.name).localeCompare(String(b.name)));
+    const sh = drawerShells.get(m.link) || [];
+    let agents = rows, shells = sh;
+    // Tabs: herdr's workspaces and tabs, as its peerlink (0.9.158+) sends them. A tab lists hc addresses: an agent's
+    // session carries its terminal, a shell is a terminal. Whatever no tab holds is listed after, as in Compact.
+    const lay = groupBy === 'herdr' ? drawerLayout.get(m.link) : null;
+    if (lay?.length) {
+      const byTerm = new Map(rows.filter((x) => x.terminal).map((x) => [x.terminal, x]));
+      const termById = new Map((drawerTerms.get(m.link) || []).map((t) => [t.id, t]));
+      const byAgent = new Map(rows.map((x) => [x.id, x]));
+      const shellById = new Map(sh.map((t) => [t.id, t]));
+      const shown = new Set();
+      for (const ws of lay) {
+        const tabsWith = (ws.tabs || []).filter((tb) => (tb.terminals || []).length);
+        if (!tabsWith.length) continue;
+        head(ws.name || ws.id);
+        for (const tb of tabsWith) {
+          head(`tab ${tb.name || tb.id}`, 'ws-tab');
+          for (const addr of tb.terminals) {
+            const x = byTerm.get(addr) || byAgent.get(termById.get(addr)?.agent);
+            if (x) { if (!shown.has(x)) { agentRow(x); shown.add(x); } continue; }
+            const t = shellById.get(addr);
+            if (t && !shown.has(t)) { shellRow(t); shown.add(t); }
+          }
+        }
+      }
+      agents = rows.filter((x) => !shown.has(x));
+      shells = sh.filter((t) => !shown.has(t));
+      if (agents.length || shells.length) head('Not in a herdr tab', 'ws-tab');
     }
+    // Spaces: a heading per peerlink space. Compact (and Tabs without herdr's layout): one Agents list, then Shells.
+    const spaceOf = (x) => (x.space && x.space !== 'default' ? x.space : 'No space');
+    if (groupBy === 'space') agents = [...agents].sort((a, b) => spaceOf(a).localeCompare(spaceOf(b)));
+    let lastHead = null;
+    for (const x of agents) {
+      const hd = groupBy === 'space' ? spaceOf(x) : 'Agents';
+      if (hd !== lastHead) { head(hd); lastHead = hd; }
+      agentRow(x);
+    }
+    if (shells.length) head('Shells');
+    for (const t of shells) shellRow(t);
     if (!rows.length && !sh.length) { const p = document.createElement('p'); p.className = 'ws-hint'; p.textContent = 'No agents or shells running.'; sec.appendChild(p); }
     nav.appendChild(sec);
   }
 }
 
 // Other machines' plain shells for the side panel: fetched as it opens (their agents come from Sessions' list).
-const drawerShells = new Map();
+const drawerShells = new Map(), drawerTerms = new Map(), drawerLayout = new Map();
 function loadDrawerShells() {
   for (const m of pl.machines()) {
     if (m.link === 'local' || m.status !== 'active') continue;
     pl.call(m.link, 'terminals').then((r) => {
+      drawerTerms.set(m.link, r.terminals || []);
+      drawerLayout.set(m.link, Array.isArray(r.layout) ? r.layout : null);   // herdr's spaces and tabs (peerlink 0.9.158+)
       drawerShells.set(m.link, (r.terminals || []).filter((t) => t.kind !== 'claude' && !t.agent));
       if (drawer.classList.contains('open')) renderDrawer();
     }, () => {});
