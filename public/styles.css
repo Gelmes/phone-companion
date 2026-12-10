@@ -642,3 +642,11 @@ a.ref { color: var(--working); text-decoration: underline dotted; text-underline
 /* Side panel: one heading per machine */
 .ws-machine { margin: 14px 4px 2px; font-size: 13px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 6px; }
 .ws-machine::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+
+/* Model and effort: a chip above the composer, a sheet of choices */
+.model-row { display: flex; padding: 4px 12px 0; }
+.model-chip { font-size: 12px; padding: 3px 10px; min-height: 0; color: var(--faint); background: transparent; border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 999px; }
+.model-chip .m { color: var(--text); font-weight: 600; }
+.model-chip .caret { margin-left: 4px; opacity: .6; }
+.model-opts { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
+.model-opts .chip.on { background: var(--accent); color: #fff; border-color: var(--accent); }

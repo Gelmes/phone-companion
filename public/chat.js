@@ -254,6 +254,8 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
       session.branch && `⎇ ${session.branch}`, session.where].filter(Boolean).join(' · ');
     view.dataset.state = session.state;
     stopBtn.hidden = session.state !== 'working';
+    if (session.model && session.model !== liveModel?.id) liveModel = { id: session.model, at: Date.now() };
+    drawModel();
     const bar = $('#chat-approval');
     const a = session.approval;
     bar.hidden = !a;
@@ -282,6 +284,8 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
     $('#chat-sub').textContent = [remote.label, row.name && folder, row.branch && `⎇ ${row.branch}`].filter(Boolean).join(' · ');
     view.dataset.state = state;
     stopBtn.hidden = row.state !== 'working';
+    if (row.model && row.model !== liveModel?.id) liveModel = { id: row.model, at: Date.now() };
+    drawModel();
     const bar = $('#chat-approval');
     const a = row.prompt;
     bar.hidden = !a;
@@ -309,6 +313,66 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
       const r = await fetch(`/api/sessions/${address}/interrupt`, { method: 'POST' });
       toast(r.ok ? 'Stop sent' : 'Stop failed');
     } finally { stopBtn.disabled = false; }
+  });
+
+  // ---------- model and effort ----------
+  // Claude Code's /model <name> and /effort <level>, sent into the session like a typed line. The chip shows the
+  // session's model (from its terminal on this PC, else the last one picked here) and the last effort picked here.
+  const MODELS = [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku'], ['claude-fable-5-2', 'Fable'], ['default', 'Default']];
+  const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+  const modelBtn = $('#chat-model');
+  let liveModel = null;
+  const picks = () => { try { return JSON.parse(localStorage.getItem(`pc.mdl.${address}`) || '{}'); } catch { return {}; } };
+  const savePick = (k, v) => { try { localStorage.setItem(`pc.mdl.${address}`, JSON.stringify({ ...picks(), [k]: v })); } catch {} };
+  const modelName = (m) => {
+    if (!m) return '';
+    const hit = MODELS.find(([id]) => id === m);
+    if (hit) return hit[1];
+    const x = String(m).replace(/^claude-/, '').replace(/\[1m\]$/, '').match(/^(opus|sonnet|haiku|fable)-?([\d-]*)/i);
+    return x ? `${x[1][0].toUpperCase()}${x[1].slice(1)}${x[2] ? ` ${x[2].replace(/-$/, '').replace(/-/g, '.')}` : ''}` : String(m);
+  };
+  function drawModel() {
+    const p = picks();
+    $('.m', modelBtn).textContent = modelName(p.model && p.at > (liveModel?.at || 0) ? p.model : liveModel?.id || p.model) || 'Model';
+    $('.e', modelBtn).textContent = p.effort ? ` · ${p.effort}` : ' · effort';
+  }
+  async function sendCommand(text) {
+    if (remote) return remote.type(text);
+    const r = await fetch(`/api/sessions/${address}/send`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
+  }
+  modelBtn.addEventListener('click', () => {
+    navigator.vibrate?.(6);
+    const d = document.createElement('dialog');
+    d.className = 'sheet ag-sheet model-sheet';
+    d.innerHTML = `<h2>Model and effort</h2><p class="hint-l">Sent to ${$('#chat-title').textContent || 'this session'} as /model and /effort. It applies from its next reply.</p>
+      <h3 class="pl-mm-h">Model</h3><div class="model-opts mo-model"></div>
+      <h3 class="pl-mm-h">Thinking effort</h3><div class="model-opts mo-effort"></div>
+      <div class="sheet-actions"><span class="grow"></span><button type="button" class="chip cancel">Done</button></div>`;
+    const p = picks();
+    const cur = modelName(liveModel?.id || p.model);
+    const opt = (box, label, on, cmd, key, val) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip'; b.textContent = label; b.classList.toggle('on', on);
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          await sendCommand(cmd);
+          savePick(key, val); if (key === 'model') savePick('at', Date.now());
+          for (const x of box.children) x.classList.toggle('on', x === b);
+          drawModel(); toast(`Sent ${cmd}`); navigator.vibrate?.(10);
+        } catch (e) { toast(`Not sent: ${e.message}`); }
+        finally { b.disabled = false; }
+      };
+      box.appendChild(b);
+    };
+    for (const [id, label] of MODELS) opt($('.mo-model', d), label, cur && modelName(id) === cur.split(' ')[0] && id !== 'default', `/model ${id}`, 'model', id);
+    for (const e of EFFORTS) opt($('.mo-effort', d), e, p.effort === e, `/effort ${e}`, 'effort', e);
+    d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+    d.addEventListener('close', () => d.remove());
+    $('.cancel', d).onclick = () => d.close();
+    document.body.append(d);
+    d.showModal();
   });
 
   // ---------- composer ----------
@@ -599,6 +663,7 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
     open(addr, session) {
       if (remote) { remote = null; address = null; showLocal(true); }
       if (address !== addr) {
+        liveModel = null;
         es?.close();
         pending.forEach((p) => p.el.remove()); pending = [];
         if (addr !== address) clearAttachments();
@@ -615,7 +680,7 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
         es?.close(); es = null;
         pending.forEach((p) => p.el.remove()); pending = [];
         clearAttachments();
-        remote = be; address = `r:${be.key}`;
+        remote = be; address = `r:${be.key}`; liveModel = null;
         cursor = null; seen.clear(); nodes.clear();
         msgs.querySelectorAll('.msg, .tools').forEach((n) => n.remove());
         earlier.hidden = true; $('#chat-exact').hidden = true;

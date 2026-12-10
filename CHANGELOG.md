@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.58.0
+
+- Chat: a Model · effort chip above the message box. Tap it to pick the model (Opus, Sonnet, Haiku, Fable, Default) or the thinking effort (low to max); the app sends /model or /effort into that session, on this PC or another machine. The chip shows the session's model where its terminal reports one, else the last pick made here.
+
 ## 0.57.0
 
 - Side panel, Tabs: other machines show herdr's workspaces and tabs too, once their peerlink sends the layout (0.9.158+). Agents are placed by their terminal; anything in no herdr tab is listed after. Older peerlinks keep the compact list.
