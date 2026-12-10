@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.58.1
+
+- Model · effort chip: shows the model and effort a session on another machine reports (peerlink 0.9.164+), and marks them in the picker. A pick made here shows until the session reports again.
+
 ## 0.58.0
 
 - Chat: a Model · effort chip above the message box. Tap it to pick the model (Opus, Sonnet, Haiku, Fable, Default) or the thinking effort (low to max); the app sends /model or /effort into that session, on this PC or another machine. The chip shows the session's model where its terminal reports one, else the last pick made here.
