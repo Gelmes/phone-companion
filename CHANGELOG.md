@@ -7,6 +7,11 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.59.1
+
+- A permission card says what it is for. A prompt Claude Code announced only as "Claude needs your permission" now names the tool call that is running and shows its input, for agents on this PC and (with peerlink 0.9.167) on other machines. A rules lead's rule change shows the rule's text and, since only that computer's screen can answer it, no Allow or Deny.
+- "See what changed so far" shows only when the agent's folder is a git repo: elsewhere it opened an empty page.
+
 ## 0.59.0
 
 - Inbox items open on a tap: a task opens its full record (owner, requester, the whole text, every note, the tasks above and below it). A question, approval or info opens a sheet with the whole text, who sent it from which space and folder, when, its options and default, and the task it's about. An open question can be answered there, an approval allowed or denied. Buttons, chips, links and the reply box on a card still act directly.

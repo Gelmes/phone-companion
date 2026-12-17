@@ -512,7 +512,7 @@ a.chip { text-decoration: none; }
   font: 12px/1.5 var(--mono); color: var(--text); }
 .ask.expanded .ap-detail { display: block; }
 .ask.expanded .summary { display: none; }
-[data-kind="question"] .buttons, [data-kind="plan"] .buttons { display: none; }
+[data-kind="question"] .buttons, [data-kind="plan"] .buttons, [data-kind="desk"] .buttons { display: none; }
 .has-form > .ask .summary { display: none; }
 .has-form > .ask .tool { margin-bottom: 0; }
 .ap-qs { display: grid; gap: 16px; margin-top: 12px; }

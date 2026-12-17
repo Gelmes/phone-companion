@@ -197,6 +197,10 @@ function resolveElsewhere(terminal) {
   closeNotification(`approval-${terminal}`);
 }
 
+// The tool call each terminal is running (PreToolUse until it ends): a permission Notification with no
+// PermissionRequest before it says only "Claude needs your permission", so the card names this instead.
+const running = new Map(); // terminal -> { tool, input }
+
 async function handleHook(ev) {
   const t = ev.hc_terminal || null;
   const name = ev.hook_event_name;
@@ -219,7 +223,10 @@ async function handleHook(ev) {
         if (t) {
           const pending = sessions.pendingFor(t);
           if (pending && Date.now() - pending.created < 15_000) return; // PermissionRequest already covered it
-          const a = sessions.addApproval({ terminal: t, sessionId: ev.session_id, tool: null, summary: ev.message || '' });
+          const r = running.get(t);
+          const a = sessions.addApproval(r
+            ? { terminal: t, sessionId: ev.session_id, tool: r.tool, summary: describeTool(r.tool, r.input) || ev.message || '', detail: detailTool(r.tool, r.input) }
+            : { terminal: t, sessionId: ev.session_id, tool: null, summary: ev.message || '' });
           await notifyApproval(a);
         } else {
           if (!localPushes()) await push.send({ type: 'alert', title: `Needs permission · ${path.basename(ev.cwd || '')}`, body: ev.message || '', tag: `session-${ev.session_id}` }, { kind: 'needs' });
@@ -239,7 +246,7 @@ async function handleHook(ev) {
       return;
     }
     case 'Stop': {
-      if (t) resolveElsewhere(t);
+      if (t) { resolveElsewhere(t); running.delete(t); }
       const text = ev.last_assistant_message || (ev.transcript_path ? lastAssistantText(ev.transcript_path) : '');
       sessions.setLastMessage(t, text, false);
       if (localPushes()) return;
@@ -255,7 +262,11 @@ async function handleHook(ev) {
     case 'UserPromptSubmit':
     case 'PostToolUse':
     case 'PreToolUse':
-      if (t) { resolveElsewhere(t); sessions.setLastMessage(t, null, false); }
+      if (t) {
+        if (name === 'PreToolUse' && ev.tool_name) running.set(t, { tool: ev.tool_name, input: ev.tool_input || {} });
+        else running.delete(t);
+        resolveElsewhere(t); sessions.setLastMessage(t, null, false);
+      }
       return;
     default:
       sessions.emit('change');

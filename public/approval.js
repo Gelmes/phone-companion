@@ -12,6 +12,7 @@ export function fillApproval(box, a, { openTerminal, toast, submit } = {}) {
   box.dataset.kind = kind;
   box.classList.toggle('has-form', !!form);
   box.querySelector('.tool').textContent = kind === 'question' ? 'Question' : kind === 'plan' ? 'Plan' : (a.tool || 'Permission');
+  // desk: peerlink's own question (a rule change to confirm), answered only on that machine's screen.
   box.querySelector('.summary').textContent = a.summary || '';
 
   let pre = ask.querySelector('.ap-detail');
@@ -43,7 +44,7 @@ export function fillApproval(box, a, { openTerminal, toast, submit } = {}) {
       (box.querySelector('.ap-qs') || box.querySelector('.buttons')).after(term);
     }
     term.classList.toggle('quiet', !!form);
-    term.textContent = kind === 'plan' ? 'Open the terminal to approve the plan' : form ? 'Answer in the terminal instead' : 'Open the terminal to answer';
+    term.textContent = kind === 'plan' ? 'Open the terminal to approve the plan' : kind === 'desk' ? 'Answer it on that computer\'s screen' : form ? 'Answer in the terminal instead' : 'Open the terminal to answer';
     term.onclick = (e) => { e.stopPropagation(); openTerminal?.(a.terminal); };
   } else term?.remove();
 }

@@ -259,6 +259,7 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
     const bar = $('#chat-approval');
     const a = session.approval;
     bar.hidden = !a;
+    $('#approval-diff').hidden = !session.branch; // outside a git repo there are no changes to show
     if (a) {
       bar.dataset.approval = a.id;
       fillApproval(bar, a, { openTerminal, toast });
@@ -290,6 +291,7 @@ export function createChat({ toast, onApprove, openTerminal, openFile }) {
     const bar = $('#chat-approval');
     const a = row.prompt;
     bar.hidden = !a;
+    $('#approval-diff').hidden = !row.branch || a?.kind === 'desk';
     if (a) {
       bar.dataset.approval = a.id;
       fillApproval(bar, { ...a, terminal: null }, {
