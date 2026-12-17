@@ -7,6 +7,17 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.26.0 — 2026-12-17
+
+Tap an inbox item to see what it's about. Nothing changed on the server or in peerlink.
+
+- **Tasks** (in Needs me or the feed) open their full record: owner and requester, the whole text, every note,
+  the tasks above and below it, and the note box.
+- **Questions, approvals and info** open a sheet with the whole text (no fade), who sent it and from which space
+  and folder, the time, its options and default (with when it applies), and the task it's about, one tap away.
+  An open question can be answered there; an approval can be allowed or denied there.
+- Buttons, links, option chips and the reply box on a card still act directly; only a tap elsewhere opens it.
+
 ## 0.25.0 — 2026-12-01
 
 A new look for the whole app. Nothing moved on the server.

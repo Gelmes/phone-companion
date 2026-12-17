@@ -358,6 +358,8 @@ a.chip { text-decoration: none; }
 .pl-card .body code { font: 12.5px var(--mono); background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
 .pl-card .body pre { overflow-x: auto; background: var(--surface-2); padding: 10px; border-radius: 10px; font-size: 12px; }
 .pl-card .body pre code { background: none; padding: 0; }
+.pl-card.pl-tap { cursor: pointer; }
+.pl-detail .pl-opts, .pl-detail .pl-reply, .pl-detail .buttons, .pl-detail .pl-files { margin-top: 12px; }
 .pl-card .body.clamp { max-height: 12em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
 .pl-opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .pl-opts .chip { flex: 1 1 auto; min-height: 44px; padding: 10px 16px; font-size: 14.5px; font-weight: 650; border-radius: var(--r-md);
