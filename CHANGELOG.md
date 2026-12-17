@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.59.0
+
+- Inbox items open on a tap: a task opens its full record (owner, requester, the whole text, every note, the tasks above and below it). A question, approval or info opens a sheet with the whole text, who sent it from which space and folder, when, its options and default, and the task it's about. An open question can be answered there, an approval allowed or denied. Buttons, chips, links and the reply box on a card still act directly.
+
 ## 0.58.1
 
 - Model · effort chip: shows the model and effort a session on another machine reports (peerlink 0.9.164+), and marks them in the picker. A pick made here shows until the session reports again.

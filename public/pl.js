@@ -396,6 +396,7 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
       b('deny', 'Failed', () => act({ kind: 'task', id: item.id, action: 'failed' }, 'Marked failed', item.link));
       b('allow', 'Done', () => act({ kind: 'task', id: item.id, action: 'done' }, 'Marked done', item.link));
     } else btns.remove();
+    tappable(el, () => (item.kind === 'task' ? views.openTask(item.id) : detailSheet(item)));
     return el;
   }
 
@@ -427,10 +428,7 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
       }
       el.appendChild(fl);
     }
-    if (m.text && m.text.length > 600) {
-      body.classList.add('clamp');
-      body.onclick = () => body.classList.remove('clamp');
-    }
+    if (m.text && m.text.length > 600) body.classList.add('clamp');   // the whole text is one tap away
 
     if (needs && m.kind === 'question') {
       if (m.options?.length) {
@@ -476,7 +474,107 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
       $('.dismiss', btns).onclick = (e) => { e.stopPropagation(); dismiss(m); };
       el.appendChild(btns);
     }
+    tappable(el, () => (m.kind === 'task' && m.task ? views.openTask(m.task) : detailSheet(m)));
     return el;
+  }
+
+  // ---------- one inbox item, whole, in a sheet ----------
+  // A tap on a card (not on its buttons, links, options or reply box) opens it: a task opens its
+  // record; a question, approval or info shows the whole text, who sent it from where, its options
+  // and default, and the task it's about.
+  const INTERACTIVE = 'button, a, textarea, input, select, form, .pl-opts, .pl-files, pre';
+  function tappable(el, open) {
+    el.classList.add('pl-tap');
+    el.addEventListener('click', (e) => {
+      if (e.target.closest(INTERACTIVE) || String(getSelection?.() || '')) return;
+      open();
+    });
+  }
+
+  let dsheet = null;
+  function detailSheet(x) {
+    if (!dsheet) {
+      dsheet = document.createElement('dialog');
+      dsheet.className = 'sheet pl-task-sheet pl-detail';
+      dsheet.innerHTML = '<div class="pl-ts-body"></div><div class="sheet-actions pl-ts-actions"><button type="button" class="chip done">Close</button></div>';
+      $('.done', dsheet).onclick = () => dsheet.close();
+      document.body.append(dsheet);
+    }
+    const body = $('.pl-ts-body', dsheet);
+    body.replaceChildren();
+    const add = (tag, cls, text, into = body) => {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text != null) n.textContent = text;
+      into.append(n);
+      return n;
+    };
+    const isMsg = 'ts' in x;   // a feed message; else an Inbox approval
+    const ts = isMsg ? x.ts : x.since;
+    const head = add('div', 'row');
+    add('strong', 'tid', x.id, head);
+    add('span', `badge ${x.needs_answer || !isMsg ? 'needs' : ''}`,
+      isMsg ? (x.kind === 'question' ? `Question · ${STATE_LABEL[x.state] || x.state}` : STATE_LABEL[x.state] || x.state)
+        : x.kind === 'approval' ? 'Approval' : 'Feedback', head);
+    add('span', 'when', ts ? new Date(ts * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '', head);
+    if (x.title) add('h2', 'pl-ts-title', x.title);
+    const who = isMsg ? x.from_name || x.from || 'an agent' : x.who || 'an agent';
+    add('p', 'pl-path', `From ${who}${x.from_space ? ` · space ${x.from_space}` : ''}${links.size > 1 ? ` · on ${labelOf(x.link)}` : ''}`);
+    if (x.from_cwd) add('p', 'pl-path', x.from_cwd);
+
+    // The task it's about: tapping opens that task's record.
+    const task = x.task || x.about_task;
+    if (task) {
+      const r = add('div', 'pl-taskchips');
+      add('span', 'pl-path', x.task ? 'Task' : 'About task', r);
+      const b = add('button', 'chip', `${task} · open its record`, r);
+      b.type = 'button';
+      b.onclick = () => { dsheet.close(); views.openTask(task); };
+    }
+
+    const text = add('div', 'body md pl-ts-text');
+    text.innerHTML = md(x.text || '');
+    if (isMsg) { linkPaths(text, openFrom(x)); linkRefs(text, x.from_cwd); addCodeTools(text, { toast }); }
+    else views.linkFiles(text, x.who);
+
+    if (x.files?.length) {
+      const fl = add('div', 'pl-files');
+      for (const p of x.files) {
+        const b = add('button', 'chip', `📎 ${String(p).split(/[\\/]/).pop()}`, fl);
+        b.type = 'button'; b.title = p;
+        b.onclick = () => openFrom(x)(p, null);
+      }
+    }
+
+    const open = isMsg && x.kind === 'question' && x.needs_answer;
+    if (x.options?.length) {
+      add('div', 'ws-name pl-space', open ? 'Answer with' : 'Options it offered');
+      const opts = add('div', 'pl-opts');
+      for (const o of x.options) {
+        const b = add('button', 'chip', o, opts);
+        b.type = 'button'; b.disabled = !open;
+        b.onclick = () => { dsheet.close(); answer(x, o); };
+      }
+    }
+    if (x.default) {
+      const at = x.default_at ? ` by ${new Date(x.default_at * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}` : '';
+      add('p', 'pl-default', `If you don't answer${at}: ${x.default}`);
+    }
+    if (isMsg && x.state === 'answered' && x.answer) add('p', 'pl-path', `Answered (${x.answer})`);
+
+    if (open) {
+      const form = add('form', 'pl-reply');
+      form.innerHTML = '<textarea rows="2" placeholder="Reply…"></textarea><button type="submit" class="chip">Send</button>';
+      const ta = $('textarea', form);
+      form.onsubmit = (e) => { e.preventDefault(); const v = ta.value.trim(); if (v) { dsheet.close(); answer(x, v); } };
+    } else if (!isMsg && x.kind === 'approval') {
+      const btns = add('div', 'buttons');
+      const b = (cls, label, action, done) => { const n = add('button', cls, label, btns); n.onclick = () => { dsheet.close(); act({ kind: 'approval', id: x.id, action }, done, x.link); }; };
+      b('deny', 'Deny', 'deny', 'Denied');
+      b('allow', 'Approve', 'approve', 'Approved');
+    }
+    if (!dsheet.open) dsheet.showModal();
+    dsheet.scrollTop = 0;
   }
 
   // While you type a reply, hold re-renders (they would close the keyboard); catch up on blur.
