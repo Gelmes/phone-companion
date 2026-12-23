@@ -344,7 +344,7 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
       const text = await scanQR({ title: 'Scan the invite QR code' });
       if (!text) return;
       $('.url', d).value = text.trim();
-      if (/[?&]invite=/.test(text)) addBtn.click();
+      if (/[?&](invite|code)=/.test(text)) addBtn.click();
     };
     const addBtn = $('.go', d);
     addBtn.onclick = async () => {
