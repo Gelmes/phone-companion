@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.60.0
+
+- A Crewbell hub can be added as a machine. Paste its pairing link (or the 8-character code) under Devices; its inbox questions, tasks and approval requests then show up and push like a peerlink machine's, and answering one resolves it on the hub. Chat, terminal views and permission prompts from Crewbell agents come later.
+
 ## 0.59.1
 
 - A permission card says what it is for. A prompt Claude Code announced only as "Claude needs your permission" now names the tool call that is running and shows its input, for agents on this PC and (with peerlink 0.9.167) on other machines. A rules lead's rule change shows the rule's text and, since only that computer's screen can answer it, no Allow or Deny.
