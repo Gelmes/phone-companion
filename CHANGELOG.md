@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.60.1
+
+- A Crewbell hub that restarts is back on the phone within about 5 seconds. Before, the app could wait up to a minute before it noticed.
+
 ## 0.60.0
 
 - A Crewbell hub can be added as a machine. Paste its pairing link (or the 8-character code) under Devices; its inbox questions, tasks and approval requests then show up and push like a peerlink machine's, and answering one resolves it on the hub. Chat, terminal views and permission prompts from Crewbell agents come later.

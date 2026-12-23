@@ -60,6 +60,8 @@ export function makeCrewClient({ push, broadcast: send, link }) {
     status = s;
     broadcast('pl-status', info());
     if (s === 'active') { openStream(); resync(); } else closeStream();
+    // Down: look again in 5 s, not at the next 60 s heartbeat, so a restarted hub is back within seconds.
+    if (s === 'down' && !stopped) { clearTimeout(timer); timer = setTimeout(check, 5000); }
   }
   function forget() { st = {}; save(st); setStatus('unpaired'); }
   const info = () => ({ link: link.id, label: link.label, url: BASE, kind: 'crewbell', status });
