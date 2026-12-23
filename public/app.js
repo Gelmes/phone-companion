@@ -1247,13 +1247,47 @@ function b64ToBytes(b64) {
 const pushDone = new Set();
 async function vapidPair() {
   try { const v = JSON.parse(localStorage.getItem('pc.vapid') || 'null'); if (v?.privateKey) return v; } catch {}
+  let r;
+  try { r = await fetch('/api/push/vapid'); } catch { return null; }   // offline: try again later, don't make a new key
+  const v = r.ok ? await r.json().catch(() => null) : null;
+  if (v?.privateKey) { try { localStorage.setItem('pc.vapid', JSON.stringify(v)); } catch {} return v; }
+  // No phone-companion server on this origin (a Crewbell hub or a static host serves the app): the phone makes
+  // its own key pair and hands it to every machine that sends it alerts. A 5xx is a server that's down: wait for it.
+  if (r.status >= 500) return null;
+  return makeVapidPair();
+}
+const bytesToB64u = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function makeVapidPair() {
   try {
-    const r = await fetch('/api/push/vapid');
-    if (!r.ok) return null;
-    const v = await r.json();
-    try { localStorage.setItem('pc.vapid', JSON.stringify(v)); } catch {}
+    const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const pub = await crypto.subtle.exportKey('raw', kp.publicKey);
+    const { d } = await crypto.subtle.exportKey('jwk', kp.privateKey);
+    const v = { publicKey: bytesToB64u(pub), privateKey: d, source: 'phone' };
+    localStorage.setItem('pc.vapid', JSON.stringify(v));
     return v;
   } catch { return null; }
+}
+// A Crewbell hub sends alerts with this phone's key once Marco allows the key on the hub (its web page's Inbox).
+async function crewPush(link, label, sub, { check, fail }) {
+  const v = await vapidPair();
+  if (!v) return fail('This phone has no alert key yet: open the app again in a moment.');
+  const subKey = sub.options?.applicationServerKey ? bytesToB64u(sub.options.applicationServerKey) : '';
+  if (subKey && subKey !== v.publicKey) return fail('This phone’s alert subscription uses another key: turn alerts off and on with the bell, then try again.', false);
+  let k = await pl.call(link, 'push/key');
+  if (k.publicKey !== v.publicKey) {
+    if (check) return fail(k.pending ? `Waiting for your OK on ${label}: Allow it in the hub’s Inbox.` : `Not set up: ${label} doesn’t send alerts to this phone yet.`);
+    await pl.call(link, 'push/key', v, 'POST');
+    toast(`Allow this phone’s alert key on ${label}: Inbox, in the hub’s web page on that PC`);
+    const until = Date.now() + 180_000;
+    while (Date.now() < until && k.publicKey !== v.publicKey) {
+      await new Promise((r) => setTimeout(r, 5000));
+      k = await pl.call(link, 'push/key').catch(() => k);
+    }
+    if (k.publicKey !== v.publicKey) return fail(`${label} hasn’t allowed this phone’s alert key yet: Allow it in the hub’s Inbox, then set up alerts again.`);
+  }
+  await pl.call(link, 'push/subscribe', { subscription: sub.toJSON() }, 'POST');
+  toast(`${label} now sends alerts to this phone`);
+  return { text: `${label} sends alerts to this phone itself.`, canSetUp: false, sends: true };
 }
 // Returns { text, canSetUp, sends } for the machine's ⋯ menu; check: only report, change nothing.
 async function directPush(link, { check = false } = {}) {
@@ -1265,6 +1299,7 @@ async function directPush(link, { check = false } = {}) {
   if (!reg) return fail('The app’s background worker isn’t running: close and reopen the app.', true);
   const sub = await reg.pushManager.getSubscription();
   if (!sub) return fail('This phone has no alert subscription yet: tap the bell at the top.', false);
+  if (pl.machines({ all: true }).find((m) => m.link === link)?.kind === 'crewbell') return crewPush(link, label, sub, { check, fail });
   const twin = pl.twinOf(link);
   const selfPush = (on) => { if (twin) fetch(`/api/pl/links/${encodeURIComponent(twin)}/selfpush`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) }).catch(() => {}); };
   const me = await pl.call(link, 'me');
@@ -1415,7 +1450,7 @@ function serverDown() {
   downTimer = setInterval(() => { if (document.visibilityState === 'visible') loadState(); }, 15_000);
   render([], { animate: false });
   pl.setStatus({ link: 'local', status: 'down', serverOff: true });
-  try { const v = JSON.parse(localStorage.getItem('pc.vapid') || 'null'); if (v?.publicKey) setupPush(v.publicKey).catch(() => {}); } catch {}
+  vapidPair().then((v) => v?.publicKey && setupPush(v.publicKey)).catch(() => {});
   const own = pl.machines().filter((m) => m.link !== 'local');
   toast(own.length ? 'This PC’s server is off: showing the machines this phone pairs with itself' : 'Offline: this PC’s server isn’t reachable');
 }
@@ -1423,8 +1458,10 @@ function serverDown() {
 function loadState() {
   return fetch('/api/state').then(async (r) => {
     if (r.status >= 500 || r.status === 404) return serverDown();   // the proxy in front of a stopped server, or no server here
-    const st = await r.json();
+    const st = await r.json().catch(() => null);
+    if (!st) return serverDown();   // not our server's JSON: a static host, or a Crewbell hub serving the app
     if (r.status === 403 && st.error === 'pending') return showPairing(st.code);
+    if (r.status === 403) return serverDown();   // a Crewbell hub serving the app refuses /api/*: no server here
     // No device cookie at all (page came from the cache): ask for one, then start over, once.
     if (r.status === 401) {
       let tried = false; try { tried = sessionStorage.getItem('pc.pair') === '1'; sessionStorage.setItem('pc.pair', '1'); } catch {}

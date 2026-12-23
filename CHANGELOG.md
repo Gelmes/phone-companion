@@ -7,6 +7,12 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.62.0
+
+- Alerts straight from a Crewbell hub. After pairing, the phone hands the hub its alert key (you allow it once, in the hub's Inbox on that PC) and its subscription; the hub's questions, tasks and approvals then arrive with their options as buttons, answered straight to the hub, and close by themselves once answered anywhere.
+- The app can be served by a Crewbell hub or any static host: `npm run build:app` writes it to `dist/app` (vendor files and build stamp included). With no phone-companion server on its origin, the phone makes its own alert key and runs on its own pairings.
+- The service worker leaves `/v1/` (a hub's API on the same origin) alone.
+
 ## 0.61.0
 
 - A Crewbell hub can be paired straight from the phone, with no phone-companion server in between: in "Add a machine", scan or paste the hub's https pairing link (Devices › Pair a phone, with the hub published on Tailscale). Its inbox, questions, tasks and approvals work as for a machine paired through the server. Alerts from the hub itself come in a later version.

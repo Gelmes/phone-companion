@@ -681,7 +681,7 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
   // A machine's menu (side panel ⋯): pair again with an invite (e.g. for more permissions), or remove it.
   // An invite that said "May send alerts to this phone": hand the alert key over now, no OK on that screen.
   function alertsAfterPair(info) {
-    if (!pushSetup || !info?.grants?.includes('push')) return;
+    if (!pushSetup || !(info?.grants?.includes('push') || info?.kind === 'crewbell')) return;
     pushSetup(info.link).then((r) => console.log('[push]', info.link, r.text), (e) => console.warn('[push] after pair', e.message));
   }
 

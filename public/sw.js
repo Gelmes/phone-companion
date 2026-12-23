@@ -15,7 +15,8 @@ self.addEventListener('activate', (e) => {
 // Shell: stale-while-revalidate, so launch is instant. API: always network.
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.pathname.startsWith('/api/') || e.request.headers.get('x-pc-pair')) return;
+  // /v1/ is a Crewbell hub's API when the hub serves this app (same origin): never cached, like /api/.
+  if (e.request.method !== 'GET' || url.pathname.startsWith('/api/') || url.pathname.startsWith('/v1/') || e.request.headers.get('x-pc-pair')) return;
   e.respondWith(caches.open(SHELL).then(async (cache) => {
     const hit = await cache.match(e.request, { ignoreSearch: true });
     const net = fetch(e.request).then((res) => { if (res.ok) cache.put(e.request, res.clone()); return res; }).catch(() => hit);
@@ -27,6 +28,12 @@ self.addEventListener('push', (e) => {
   let p = {};
   try { p = e.data.json(); } catch { p = { title: 'phone-companion', body: e.data?.text() }; }
 
+  // From a Crewbell hub (PHONE-DIRECT): {kind, id, title, body, options?, agent, tag}, or {kind: 'close', tag}.
+  if (!p.type && p.kind === 'close' && p.tag) {
+    e.waitUntil(self.registration.getNotifications({ tag: p.tag }).then((ns) => ns.forEach((n) => n.close())));
+    return;
+  }
+  if (!p.type && !p.data && p.kind && p.id) { e.waitUntil(crewAlert(p)); return; }
   if (p.type === 'close') {
     e.waitUntil(self.registration.getNotifications({ tag: p.tag }).then((ns) => ns.forEach((n) => n.close())));
     return;
@@ -55,6 +62,41 @@ self.addEventListener('push', (e) => {
   }
   e.waitUntil(show(p));
 });
+
+// A Crewbell hub's alert: its options as buttons (Android shows two), answered straight to the hub (notificationclick).
+async function crewAlert(p) {
+  const m = (await pairings()).find((x) => x.kind === 'crewbell');
+  const kind = p.kind === 'permission' ? 'needs' : 'inbox';
+  const level = (await notifyPrefs())[kind] || 'buzz';
+  const opts = (p.options || []).slice(0, 2);
+  const n = {
+    title: `[${m?.label || 'Crewbell'}] ${p.title || 'Needs you'}`,
+    body: p.agent ? `${p.agent}: ${p.body || ''}` : p.body || '',
+    tag: p.tag || p.id, quiet: level === 'quiet', type: p.kind === 'permission' ? 'approval' : 'alert',
+    actions: opts.map((o, i) => ({ action: `opt${i}`, title: String(o).slice(0, 30) })),
+    data: { crewItem: p.id, crewOptions: opts, crewLink: m?.id, hash: m ? `#/pl/${encodeURIComponent(m.id)}` : '' },
+  };
+  if (level === 'off') {
+    await self.registration.showNotification(n.title, { tag: `off-${n.tag}`, silent: true });
+    (await self.registration.getNotifications({ tag: `off-${n.tag}` })).forEach((x) => x.close());
+    return;
+  }
+  return show(n);
+}
+async function answerCrew(d, resolution) {
+  const all = await pairings();
+  const m = all.find((x) => x.id === d.crewLink) || all.find((x) => x.kind === 'crewbell');
+  const say = (body) => self.registration.showNotification('phone-companion', { body, tag: 'approval-result', icon: '/icons/icon-192.png' });
+  if (!m) return say('Open the app to answer: this phone isn’t paired with that hub');
+  try {
+    const r = await fetch(`${m.url.replace(/\/+$/, '')}/v1/client/inbox/${encodeURIComponent(d.crewItem)}/resolve`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${m.token}` },
+      body: JSON.stringify({ resolution }),
+    });
+    if (r.ok) return notifyClients(`Answered: ${resolution}`);
+    return say(r.status === 409 ? 'Already answered' : r.status === 401 ? 'This phone’s pairing with the hub ended: pair again from the app' : `Not sent (${r.status}): open the app`);
+  } catch { return say('Offline — answer not sent'); }
+}
 
 function show(p) {
   const opts = {
@@ -145,6 +187,13 @@ self.addEventListener('notificationclick', (e) => {
   if (!approvalId && pd.host && pd.prompt && (e.action === 'allow' || e.action === 'deny')) {
     n.close();
     e.waitUntil(answerDirect(pd, e.action));
+    return;
+  }
+  // A Crewbell hub's option button: resolve its Inbox item straight from the notification.
+  const copt = /^opt(\d)$/.exec(e.action || '');
+  if (pd.crewItem && copt && pd.crewOptions?.[copt[1]] != null) {
+    n.close();
+    e.waitUntil(answerCrew(pd, pd.crewOptions[copt[1]]));
     return;
   }
   // A peerlink question's option button: answer it straight from the notification.

@@ -1,6 +1,6 @@
 {
   "name": "phone-companion",
-  "version": "0.61.0",
+  "version": "0.62.0",
   "private": true,
   "type": "module",
   "description": "Self-hosted phone PWA for Claude Code alerts, approvals, chat and terminals on this laptop.",
@@ -10,6 +10,7 @@
     "restart": "node scripts/supervise.mjs restart",
     "status": "node scripts/supervise.mjs status",
     "dev": "node server/index.js",
+    "build:app": "node scripts/build-app.mjs",
     "devices": "node scripts/devices.mjs",
     "autostart": "pwsh scripts/install-autostart.ps1",
     "serve": "tailscale serve --bg 8787",
