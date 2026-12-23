@@ -351,7 +351,8 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
       addBtn.disabled = true;
       try {
         // An https invite (peerlink with HTTPS set up): this phone pairs with it directly.
-        if (isDirectUrl($('.url', d).value)) {
+        // A Crewbell pairing link (…/pair?code=…) always goes through the server: only peerlink pairs from the phone.
+        if (isDirectUrl($('.url', d).value) && !/[?&]code=/.test($('.url', d).value)) {
           const info = await direct.pair($('.url', d).value, $('.nm', d).value);
           d.close();
           toast(`Paired with ${info.label}, directly from this phone`);

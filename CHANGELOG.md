@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.60.3
+
+- A Crewbell pairing link on https (a hub published over Tailscale) is added through the server, not paired directly from the phone, which only peerlink supports.
+
 ## 0.60.2
 
 - Scanning a Crewbell hub's pairing QR code (Devices, "Pair a phone") adds the hub straight away, as a scanned peerlink invite does.
