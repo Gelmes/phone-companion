@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.62.1
+
+- A Crewbell hub paired on its own gets a tab named "Crewbell", not "Peerlink".
+
 ## 0.62.0
 
 - Alerts straight from a Crewbell hub. After pairing, the phone hands the hub its alert key (you allow it once, in the hub's Inbox on that PC) and its subscription; the hub's questions, tasks and approvals then arrive with their options as buttons, answered straight to the hub, and close by themselves once answered anywhere.

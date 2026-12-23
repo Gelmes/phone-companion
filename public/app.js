@@ -63,7 +63,7 @@ const pl = createPeerlink({
   pushSetup: (link, o) => { if (!o?.check) pushDone.add(link); return directPush(link, o); },
   onMessage: (m) => { if (m.needs_answer && m.state !== 'answered') play('message'); },
 });
-// One tab per peerlink machine. Alone, this PC's tab is just "Peerlink".
+// One tab per machine. Alone, its tab is just "Peerlink" or "Crewbell".
 let plCounts = {};
 function drawPlTabs() {
   const box = $('#pl-tabs');
@@ -73,7 +73,7 @@ function drawPlTabs() {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'tab'; b.setAttribute('role', 'tab');
     b.classList.toggle('on', tab === 'pl' && pl.selected() === m.link);
-    b.append(ms.length > 1 ? m.label || m.link : 'Peerlink');
+    b.append(ms.length > 1 ? m.label || m.link : m.kind === 'crewbell' ? 'Crewbell' : 'Peerlink');
     const { waiting = 0, unread = 0 } = plCounts[m.link] || {};
     if (waiting || unread) { const n = document.createElement('span'); n.className = `tab-badge${waiting ? '' : ' info'}`; n.textContent = waiting || unread; b.append(n); }
     else if (ms.length > 1 && m.status !== 'active') { const n = document.createElement('span'); n.className = `tab-dot st-${m.status}`; b.append(n); }
