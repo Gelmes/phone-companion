@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { STATE_DIR, settings } from './store.js';
 import { makePeerClient } from './peerclient.js';
+import { makeCrewClient } from './crewclient.js';
 
 const FILE = path.join(STATE_DIR, 'peerlinks.json');
 
@@ -12,13 +13,15 @@ const load = () => { try { const l = JSON.parse(fs.readFileSync(FILE, 'utf8')); 
 const save = (l) => { fs.writeFileSync(FILE + '.tmp', JSON.stringify(l, null, 2)); fs.renameSync(FILE + '.tmp', FILE); };
 
 export function makePeerLinks({ push, broadcast }) {
+  // A link is a peerlink daemon, or a Crewbell hub (kind: 'crewbell'): same interface either way.
+  const makeClient = (link) => (link.kind === 'crewbell' ? makeCrewClient : makePeerClient)({ push, broadcast, link });
   const local = makePeerClient({ push, broadcast });
   // This PC paired from the phone too, and its peerlink alerts the phone itself: kept apart, since
   // peerlinks.json lists only the other machines.
   const localPrefs = settings('local-link.json', { selfPush: false });
   if (localPrefs.get().selfPush) local.link.selfPush = true;
   const clients = new Map([['local', local]]);
-  for (const l of load()) clients.set(l.id, makePeerClient({ push, broadcast, link: l }));
+  for (const l of load()) clients.set(l.id, makeClient(l));
 
   const list = () => [...clients.values()].map((c) => c.link).filter((l) => l.id !== 'local');
   const infos = () => [...clients.values()].map((c) => c.info());
@@ -35,9 +38,14 @@ export function makePeerLinks({ push, broadcast }) {
 
   // url may be an invite link (http://<addr>:<port>/pair?invite=pli_…&host=NAME): it pairs at once,
   // and the host names the machine unless a name is given.
+  // A Crewbell hub answers /v1/health with name "crewbell"; its pairing link carries ?code=.
+  async function isCrewbell(base) {
+    try { const r = await fetch(`${base}/v1/health`, { signal: AbortSignal.timeout(4000) }); return r.ok && (await r.json()).name === 'crewbell'; } catch { return false; }
+  }
+
   async function add({ label, url }) {
     let invite = null, host = '';
-    try { const iu = new URL(String(url || '').trim()); invite = iu.searchParams.get('invite'); host = iu.searchParams.get('host') || ''; } catch {}
+    try { const iu = new URL(String(url || '').trim()); invite = iu.searchParams.get('invite') || iu.searchParams.get('code'); host = iu.searchParams.get('host') || ''; } catch {}
     const name = String(label || host || '').trim().slice(0, 40);
     const base = baseOf(url);
     if (!name) throw Object.assign(new Error('give the machine a name'), { status: 400 });
@@ -45,8 +53,8 @@ export function makePeerLinks({ push, broadcast }) {
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'pc';
     let id = slug === 'local' ? 'local-2' : slug;
     for (let n = 2; clients.has(id); n++) id = `${slug}-${n}`;
-    const link = { id, label: name, url: base };
-    clients.set(id, makePeerClient({ push, broadcast, link }));
+    const link = { id, label: name, url: base, ...((await isCrewbell(base)) ? { kind: 'crewbell' } : {}) };
+    clients.set(id, makeClient(link));
     save(list());
     console.log(`[pl] added machine ${id} at ${base}`);
     broadcast('pl-links', infos());
@@ -73,7 +81,7 @@ export function makePeerLinks({ push, broadcast }) {
     const base = baseOf(url);
     c.stop({ forget: false });
     const link = { ...c.link, url: base };
-    clients.set(id, makePeerClient({ push, broadcast, link }));
+    clients.set(id, makeClient(link));
     save(list());
     console.log(`[pl] machine ${id} now at ${base}`);
     broadcast('pl-links', infos());

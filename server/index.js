@@ -496,8 +496,9 @@ async function sessionRoute(address, action, req, res, url) {
 function inviteOf(v) {
   const s = String(v || '').trim();
   if (!s) return undefined;
-  try { const i = new URL(s).searchParams.get('invite'); if (i) return i; } catch {}
-  return /^pli_[\w-]+$/.test(s) ? s : undefined;
+  try { const u = new URL(s); const i = u.searchParams.get('invite') || u.searchParams.get('code'); if (i) return i; } catch {}
+  // peerlink invites start pli_; a Crewbell pairing code is 8 hex characters.
+  return /^pli_[\w-]+$/.test(s) || /^[0-9a-f]{8}$/i.test(s) ? s : undefined;
 }
 
 async function plRoute(p, req, res, url, pl) {
