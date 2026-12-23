@@ -152,7 +152,7 @@ export function createCrewCore({ hub, emit, active, lastId, setLastId, onFresh, 
     }
     if (route === 'tasks' && method === 'GET') return hub('GET', `tasks${query ? `?${query}` : ''}`);
     // Alerts from the hub itself (Web Push): its key (never made by asking: create=0), the phone's key handed over
-    // (held until Marco allows it on the hub), and the phone's subscription.
+    // (held until the owner allows it on the hub), and the phone's subscription.
     if (route === 'push/key' && method === 'GET') return hub('GET', 'push/key?create=0');
     if (route === 'push/key' && method === 'POST') return hub('POST', 'push/key', body);
     if (route === 'push/subscribe' && method === 'POST') return hub('POST', 'push/subscribe', body?.subscription || body);

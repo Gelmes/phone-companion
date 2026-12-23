@@ -1274,7 +1274,7 @@ async function makeVapidPair() {
     return v;
   } catch { return null; }
 }
-// A Crewbell hub sends alerts with this phone's key once Marco allows the key on the hub (its web page's Inbox).
+// A Crewbell hub sends alerts with this phone's key once the owner allows the key on the hub (its web page's Inbox).
 async function crewPush(link, label, sub, { check, fail }) {
   const v = await vapidPair();
   if (!v) return fail('This phone has no alert key yet: open the app again in a moment.');
