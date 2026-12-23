@@ -73,7 +73,8 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
     if (path === 'pair') {
       const m = links.get(link);
       const inv = String(body?.invite || '').trim();
-      return direct.pair(/^pli_/.test(inv) ? `${m.url}/pair?invite=${inv}` : inv, m.label).then((info) => { alertsAfterPair(info); return info; });
+      const link = /^pli_/.test(inv) ? `${m.url}/pair?invite=${inv}` : /^[0-9a-f]{8}$/i.test(inv) ? `${m.url}/pair?code=${inv}` : inv;
+      return direct.pair(link, m.label).then((info) => { alertsAfterPair(info); return info; });
     }
     if (path === 'answer') {
       // An option like "Approve c10" decides that approval too (as the server does for its machines).
@@ -350,9 +351,9 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
     addBtn.onclick = async () => {
       addBtn.disabled = true;
       try {
-        // An https invite (peerlink with HTTPS set up): this phone pairs with it directly.
-        // A Crewbell pairing link (…/pair?code=…) always goes through the server: only peerlink pairs from the phone.
-        if (isDirectUrl($('.url', d).value) && !/[?&]code=/.test($('.url', d).value)) {
+        // An https invite (peerlink with HTTPS set up, or a Crewbell hub published on Tailscale): this phone
+        // pairs with it directly.
+        if (isDirectUrl($('.url', d).value)) {
           const info = await direct.pair($('.url', d).value, $('.nm', d).value);
           d.close();
           toast(`Paired with ${info.label}, directly from this phone`);

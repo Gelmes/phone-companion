@@ -7,6 +7,11 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.61.0
+
+- A Crewbell hub can be paired straight from the phone, with no phone-companion server in between: in "Add a machine", scan or paste the hub's https pairing link (Devices › Pair a phone, with the hub published on Tailscale). Its inbox, questions, tasks and approvals work as for a machine paired through the server. Alerts from the hub itself come in a later version.
+- The Crewbell translation now lives in one place (`public/crewcore.js`), used by the server and the phone alike.
+
 ## 0.60.3
 
 - A Crewbell pairing link on https (a hub published over Tailscale) is added through the server, not paired directly from the phone, which only peerlink supports.
