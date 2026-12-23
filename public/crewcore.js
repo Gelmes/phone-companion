@@ -145,7 +145,8 @@ export function createCrewCore({ hub, emit, active, lastId, setLastId, onFresh, 
       const peers = (r.body.agents || []).filter((a) => a.status !== 'retired').map((a) => ({
         id: a.id, name: a.canonical_name, cwd: a.cwd, space: a.space, role: a.role, summary: a.summary || a.headline,
         branch: a.branch, model: a.model, effort: a.effort, busy: a.busy, status: a.status,
-        live: a.status === 'online' || a.status === 'live', cli: a.cli_kind, run_style: a.run_style,
+        live: a.status === 'online' || a.status === 'live', sleeping: a.status === 'sleeping', cli: a.cli_kind, run_style: a.run_style,
+        last_activity: a.last_activity_at || 0, busy_since: a.last_activity_at || 0,
       }));
       return { status: 200, body: { peers } };
     }

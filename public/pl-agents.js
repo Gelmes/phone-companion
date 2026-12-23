@@ -77,7 +77,7 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
   // ---------- agents ----------
   function agentCard(a) {
     const card = el('article', 'card pl-agent');
-    card.dataset.state = a.busy ? 'working' : 'idle';
+    card.dataset.state = a.busy ? 'working' : a.sleeping ? 'sleeping' : 'idle';
     const row = el('div', 'row');
     row.append(el('span', 'dot'), el('strong', 'from', a.name));
     if (a.leads) row.append(el('span', 'badge lead', 'lead'));
@@ -86,7 +86,7 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
     // Working: three moving bars in the pill (and the card's own animation, from data-state).
     const st = el('span', 'state');
     if (a.busy) st.innerHTML = '<span class="bars"><i></i><i></i><i></i></span>';
-    st.append(el('span', 'lbl', a.busy ? 'Working' : 'Idle'));
+    st.append(el('span', 'lbl', a.busy ? 'Working' : a.sleeping ? 'Sleeping' : 'Idle'));
     row.append(el('span', 'grow'), st, el('span', 'when', since(a.busy_since || 0)));
     card.append(row);
 
@@ -409,7 +409,8 @@ export function createPlAgents({ api, machine = () => 'local', machineLabel = ()
     const busy = list.filter((a) => a.busy).length;
     const cnt = el('span', `cnt${busy ? ' busy' : ''}`);
     if (busy) cnt.innerHTML = '<span class="bars"><i></i><i></i><i></i></span>';
-    cnt.append(busy ? `${busy} of ${list.length} working` : `${list.length} idle`);
+    const asleep = list.filter((a) => a.sleeping).length;
+    cnt.append(busy ? `${busy} of ${list.length} working` : asleep === list.length ? `${asleep} sleeping` : asleep ? `${list.length - asleep} idle, ${asleep} sleeping` : `${list.length} idle`);
     const chev = el('span', 'chev');
     chev.innerHTML = CHEV;
     b.append(chev, el('span', 'nm', space), cnt);

@@ -153,6 +153,9 @@ a.chip { text-decoration: none; }
 }
 .state:empty { display: none; }
 [data-state="working"] .state { color: var(--working); background: color-mix(in srgb, var(--working) 15%, transparent); }
+/* Sleeping: no process; a message wakes it. A hollow dot, and the word stays on narrow phones. */
+[data-state="sleeping"] .dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
+[data-state="sleeping"] .from { opacity: .75; }
 [data-state="done"] .state { color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent); }
 [data-state="needs-input"] .state, [data-state="needs-approval"] .state { color: var(--on-accent); background: var(--accent); }
 
@@ -452,7 +455,7 @@ a.chip { text-decoration: none; }
 .pl-agent .state + .when { margin-left: 0; }
 /* Narrow phones: the name matters more than the word. Working keeps its moving bars; idle keeps its grey dot. */
 @media (max-width: 400px) {
-  .pl-agent .state .lbl { display: none; }
+  .pl-agent:not([data-state="sleeping"]) .state .lbl { display: none; }
   .pl-agent[data-state="idle"] .state { display: none; }
   .seg.pl-seg button { padding: 8px 10px; }
 }

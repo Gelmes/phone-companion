@@ -492,11 +492,12 @@ function remoteSessionCard(link, x) {
 function remoteCard(link, a) {
   const card = document.createElement('article');
   card.className = 'card pl-agent remote-agent';
-  card.dataset.state = a.busy ? 'working' : 'idle';
+  // Sleeping (Crewbell): no process now; a message from here wakes it.
+  card.dataset.state = a.busy ? 'working' : a.sleeping ? 'sleeping' : 'idle';
   card.innerHTML = '<div class="row"><span class="dot"></span><strong class="from"></strong><span class="grow"></span><span class="state"><span class="lbl"></span></span></div><p class="pl-sum"></p>';
   card.querySelector('.from').textContent = a.name;
   if (a.busy) card.querySelector('.state').insertAdjacentHTML('afterbegin', '<span class="bars"><i></i><i></i><i></i></span>');
-  card.querySelector('.lbl').textContent = a.busy ? 'Working' : 'Idle';
+  card.querySelector('.lbl').textContent = a.busy ? 'Working' : a.sleeping ? 'Sleeping' : 'Idle';
   const head = a.headline || a.summary;
   if (head) card.querySelector('.pl-sum').textContent = head; else card.querySelector('.pl-sum').remove();
   card.addEventListener('click', () => { setTab('pl'); pl.openAgent(link, a.id); drawPlTabs(); });
@@ -538,7 +539,7 @@ function machineTag(card, label) {
   const t = document.createElement('span');
   t.className = 'space machine';
   t.textContent = label;
-  card.querySelector('.space').after(t);
+  (card.querySelector(".space") || card.querySelector(".from")).after(t);
   return card;
 }
 function drawActive() {
@@ -549,14 +550,19 @@ function drawActive() {
     for (const s of sessions) items.push({ pin: pins.has(pinKey('local', s)), rank: RANK[s.approval ? 'needs-approval' : s.state] ?? 3, at: s.at || 0, card: () => machineTag(cardFor(s), 'This PC') });
   }
   for (const [link, m] of remote) {
-    if (!m.sessions) continue;
+    // A machine with only its agent list (Crewbell): working ranks with working sessions; idle and sleeping ones
+    // fold into the idle row unless they did something in the last hour.
+    if (!m.sessions) {
+      for (const a of m.agents || []) items.push({ pin: pins.has(pinKey(link, a)), rank: a.busy ? 2 : a.sleeping ? 4 : 3, at: (a.last_activity || 0) * 1000, card: () => machineTag(remoteCard(link, a), m.label || link) });
+      continue;
+    }
     for (const x of m.sessions.values()) {
       items.push({ pin: pins.has(pinKey(link, x)), rank: RANK[REMOTE_STATE(x)] ?? 3, at: (x.last_activity || 0) * 1000, card: () => machineTag(remoteSessionCard(link, x), m.label || link) });
     }
   }
   items.sort((a, b) => b.pin - a.pin || a.rank - b.rank || b.at - a.at);
   const now = Date.now();
-  const live = items.filter((i) => i.pin || i.rank < 3 || now - i.at < RECENT_MS);
+  const live = items.filter((i) => i.pin || i.rank < 3 || (i.rank === 3 && now - i.at < RECENT_MS));
   const idle = items.filter((i) => !live.includes(i));
   const out = live.map((i) => i.card());
   if (!items.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'No agents running.'; out.push(p); }
@@ -564,7 +570,8 @@ function drawActive() {
   if (idle.length) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'chip active-idle';
-    b.textContent = showIdle ? `Hide ${idle.length} idle` : `${idle.length} more idle`;
+    const word = idle.some((i) => i.rank === 4) ? "idle or sleeping" : "idle";
+    b.textContent = showIdle ? `Hide ${idle.length} ${word}` : `${idle.length} more ${word}`;
     b.onclick = () => { showIdle = !showIdle; drawActive(); };
     out.push(b);
     if (showIdle) out.push(...idle.map((i) => i.card()));

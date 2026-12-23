@@ -7,6 +7,11 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.63.0
+
+- Sleeping Crewbell agents show on the Sessions page with a "Sleeping" chip (and a hollow dot), in Active (folded with the idle ones unless pinned) and By space, and in the hub's Agents list. Tap one and send it a message to wake it. Hub agents also show in Active now, not only By space.
+- The Agents list counts sleeping agents ("2 idle, 3 sleeping"), and a hub agent's time is its last activity, not 1970.
+
 ## 0.62.1
 
 - A Crewbell hub paired on its own gets a tab named "Crewbell", not "Peerlink".
