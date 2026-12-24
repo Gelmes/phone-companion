@@ -16,13 +16,14 @@ export const APPROVAL_KINDS = new Set(['permission', 'spawn', 'proposal', 'workf
 export const num = (id) => Number(String(id || '').replace(/^\D+/, '')) || 0;
 
 export function createCrewCore({ hub, emit, active, lastId, setLastId, onFresh, onApprovals }) {
-  let raw = { items: [], messages: [] };   // last fetch from the hub
+  let raw = { items: [], messages: [], all: [] };   // last fetch from the hub (all: every message, for ask threads)
   const byMsg = new Map();                 // message id -> what the phone has
   let approvals = [];
   let seenApprovals = false;
   let syncing = null;
 
-  const nameOf = (agentId) => raw.messages.find((m) => m.from_agent_id === agentId)?.from_name || agentId || 'an agent';
+  const names = new Map();                 // agent id -> name, from GET agents (fetched again when an unknown id shows up)
+  const nameOf = (agentId) => names.get(agentId) || raw.messages.find((m) => m.from_agent_id === agentId)?.from_name || agentId || 'an agent';
 
   function toMessage(m, item) {
     const open = item?.status === 'open';
@@ -37,9 +38,13 @@ export function createCrewCore({ hub, emit, active, lastId, setLastId, onFresh, 
       reply_to: m.reply_to, files: m.files, inbox_id: item?.id,
     };
   }
+  // An item's ask thread (Reply / ask, Crewbell's POST inbox/{id}/ask): the hub's, or the messages that reply to it.
+  const threadOf = (i) => (i.thread || raw.all.filter((m) => m.reply_to === i.id).sort((a, b) => num(a.id) - num(b.id)))
+    .map((m) => ({ id: m.id, ts: m.ts, mine: !m.from_agent_id || m.from_agent_id === 'user', who: m.from_name, text: m.text }));
+  const askable = (i) => !!i.agent_id && i.agent_id !== 'user';
   const toApproval = (i) => ({
-    kind: 'approval', id: i.id, who: nameOf(i.agent_id), title: i.title, text: i.body,
-    options: i.options || [], ts: i.created_at, crewbell_kind: i.kind,
+    kind: 'approval', id: i.id, who: i.agent_name || nameOf(i.agent_id), title: i.title, text: i.body,
+    options: i.options || [], ts: i.created_at, since: i.created_at, crewbell_kind: i.kind, ask: askable(i), thread: threadOf(i),
   });
 
   async function fetchAll() {
@@ -47,7 +52,11 @@ export function createCrewCore({ hub, emit, active, lastId, setLastId, onFresh, 
     if (box.status !== 200 || feed.status !== 200) return false;
     // Oldest first, so lastId only moves forward while we walk the list.
     const mine = (feed.body.messages || []).filter((m) => m.to_kind === 'user').sort((a, b) => num(a.id) - num(b.id));
-    raw = { items: box.body.items || [], messages: mine };
+    raw = { items: box.body.items || [], messages: mine, all: feed.body.messages || [] };
+    if (raw.items.some((i) => i.agent_id && i.agent_id !== 'user' && !i.agent_name && !names.has(i.agent_id))) {
+      const ag = await hub('GET', 'agents');
+      for (const a of ag.body?.agents || []) names.set(a.id, a.canonical_name);
+    }
     return true;
   }
   const itemFor = (msgId) => raw.items.find((i) => i.ref_id === msgId && (i.kind === 'question' || i.kind === 'fyi' || i.kind === 'task'));
@@ -121,6 +130,12 @@ export function createCrewCore({ hub, emit, active, lastId, setLastId, onFresh, 
       const want = body.action === 'reply' ? body.text : body.action;
       const opt = (item.options || []).find((o) => o.toLowerCase().startsWith(String(want || '').toLowerCase()));
       return resolve(item.id, opt || String(want || '').replace(/^./, (c) => c.toUpperCase()));
+    }
+    const ask = route.match(/^inbox\/([^/]+)\/ask$/);
+    if (ask && method === 'POST') {
+      const r = await hub('POST', `inbox/${encodeURIComponent(ask[1])}/ask`, { text: String(body?.text || '').trim() });
+      resync();
+      return r;
     }
     if (route === 'messages' && method === 'GET') {
       await resync();

@@ -369,6 +369,12 @@ a.chip { text-decoration: none; }
   color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface-2)); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
 .pl-opts .chip:hover { background: color-mix(in srgb, var(--accent) 18%, var(--surface-2)); }
 .pl-default { color: var(--muted); font-size: 12.5px; margin: 10px 0 0; }
+.pl-thread { display: grid; gap: 8px; margin-top: 12px; padding-left: 10px; border-left: 2px solid var(--line); }
+.pl-th { font-size: 13.5px; }
+.pl-th strong { display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+.pl-th.mine strong { color: var(--accent); }
+.pl-th .md > :first-child { margin-top: 0; }
+.pl-th .md > :last-child { margin-bottom: 0; }
 .pl-reply { display: flex; gap: 8px; align-items: flex-end; margin-top: 12px; }
 .pl-reply textarea { overflow-y: hidden; flex: 1; min-width: 0; resize: none; padding: 9px 12px; }
 .pl-reply .chip { min-height: 42px; padding: 9px 14px; border-radius: 12px; }

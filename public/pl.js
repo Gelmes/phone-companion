@@ -398,8 +398,46 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
       b('deny', 'Failed', () => act({ kind: 'task', id: item.id, action: 'failed' }, 'Marked failed', item.link));
       b('allow', 'Done', () => act({ kind: 'task', id: item.id, action: 'done' }, 'Marked done', item.link));
     } else btns.remove();
+    if (item.ask) askBox(el, item);
     tappable(el, () => (item.kind === 'task' ? views.openTask(item.id) : detailSheet(item)));
     return el;
+  }
+  // Reply / ask (a Crewbell hub): a question about the card to the agent behind it, which doesn't decide it. The
+  // agent's answer comes back on the card, under what you asked.
+  function askBox(el, item) {
+    el.dataset.id = `ask:${item.link}:${item.id}`;
+    if (item.thread?.length) {
+      const th = document.createElement('div'); th.className = 'pl-thread';
+      for (const t of item.thread) {
+        const p = document.createElement('div'); p.className = `pl-th${t.mine ? ' mine' : ''}`;
+        const who = document.createElement('strong'); who.textContent = t.mine ? 'You' : t.who || item.who;
+        const body = document.createElement('div'); body.className = 'md';
+        // The hub sends your question to the agent wrapped in a note; show only what you typed.
+        body.innerHTML = md(t.mine ? String(t.text).replace(/^.*? asks about Inbox item \S+ \(.*?\): ([\s\S]*?)\n\(Reply with reply_to:[\s\S]*$/, '$1') : t.text);
+        p.append(who, body); th.appendChild(p);
+      }
+      el.appendChild(th);
+    }
+    const form = document.createElement('form');
+    form.className = 'pl-reply';
+    form.innerHTML = '<textarea rows="1" placeholder="Ask about this…"></textarea><button type="submit" class="chip">Ask</button>';
+    const ta = $('textarea', form);
+    ta.addEventListener('input', () => {
+      ta.style.height = 'auto';
+      const h = ta.scrollHeight + (ta.offsetHeight - ta.clientHeight);
+      ta.style.height = `${Math.min(h, 160)}px`;
+      ta.style.overflowY = h > 160 ? 'auto' : 'hidden';
+    });
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const text = ta.value.trim();
+      if (!text) return;
+      const go = $('button', form); go.disabled = true;
+      try { await api(`inbox/${encodeURIComponent(item.id)}/ask`, { text }, 'POST', item.link); ta.value = ''; toast(`Asked ${item.who || 'the agent'}`); }
+      catch (err) { toast(err.message); }
+      finally { go.disabled = false; }
+    };
+    el.appendChild(form);
   }
 
   function messageCard(m) {
@@ -620,7 +658,11 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
     }
 
     // Approvals and tasks waiting on you (questions show in the feed below).
-    for (const item of box.filter((i) => i.kind !== 'question')) list.appendChild(approvalCard(item));
+    for (const item of box.filter((i) => i.kind !== 'question')) {
+      const card = approvalCard(item);
+      if (drafts.has(card.dataset.id)) $('textarea', card).value = drafts.get(card.dataset.id);
+      list.appendChild(card);
+    }
 
     const feed = all.slice().sort((a, b) => b.ts - a.ts)
       .filter((m) => m.state !== 'dismissed')

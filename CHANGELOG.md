@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.64.0
+
+- Reply / ask on a Crewbell hub's approval cards: ask the agent behind a card a question without deciding it. Its answer, and what you asked, show on the card. The card names the agent (not its id) and says how long ago it came in.
+
 ## 0.63.0
 
 - Sleeping Crewbell agents show on the Sessions page with a "Sleeping" chip (and a hollow dot), in Active (folded with the idle ones unless pinned) and By space, and in the hub's Agents list. Tap one and send it a message to wake it. Hub agents also show in Active now, not only By space.
