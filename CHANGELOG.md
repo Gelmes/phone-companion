@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.64.2
+
+- A Crewbell card mirrored from peerlink has no Ask box: its agent still runs in peerlink, so a question asked there would reach nobody. Answer it with its buttons, as before.
+
 ## 0.64.1
 
 - When pairing can't reach a hub or a machine, the error now says why (for example "timed out", or the browser's own network or certificate error), not only "Can't reach".

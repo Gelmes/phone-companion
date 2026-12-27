@@ -41,7 +41,8 @@ export function createCrewCore({ hub, emit, active, lastId, setLastId, onFresh, 
   // An item's ask thread (Reply / ask, Crewbell's POST inbox/{id}/ask): the hub's, or the messages that reply to it.
   const threadOf = (i) => (i.thread || raw.all.filter((m) => m.reply_to === i.id).sort((a, b) => num(a.id) - num(b.id)))
     .map((m) => ({ id: m.id, ts: m.ts, mine: !m.from_agent_id || m.from_agent_id === 'user', who: m.from_name, text: m.text }));
-  const askable = (i) => !!i.agent_id && i.agent_id !== 'user';
+  // A card mirrored from peerlink has no Crewbell agent to ask: the agent still runs in peerlink.
+  const askable = (i) => !!i.agent_id && i.agent_id !== 'user' && !i.via_peerlink;
   const toApproval = (i) => ({
     kind: 'approval', id: i.id, who: i.agent_name || nameOf(i.agent_id), title: i.title, text: i.body,
     options: i.options || [], ts: i.created_at, since: i.created_at, crewbell_kind: i.kind, ask: askable(i), thread: threadOf(i),
