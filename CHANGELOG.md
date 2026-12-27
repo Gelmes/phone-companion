@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.64.1
+
+- When pairing can't reach a hub or a machine, the error now says why (for example "timed out", or the browser's own network or certificate error), not only "Can't reach".
+
 ## 0.64.0
 
 - Reply / ask on a Crewbell hub's approval cards: ask the agent behind a card a question without deciding it. Its answer, and what you asked, show on the card. The card names the agent (not its id) and says how long ago it came in.

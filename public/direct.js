@@ -248,7 +248,7 @@ export function createDirect({ onStatus, onEvent, onList }) {
     let r;
     try {
       r = await fetch(`${base}/v1/client/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, name: appName() }), signal: AbortSignal.timeout(15_000) });
-    } catch { throw new Error(`Can’t reach ${base}: is the hub published on Tailscale (tailscale serve) and allowing this app?`); }
+    } catch (e) { throw new Error(`Can’t reach ${base} (${e?.name === "TimeoutError" ? "timed out" : e?.message || e}): is the hub published on Tailscale (tailscale serve) and allowing this app?`); }
     const b = await r.json().catch(() => ({}));
     if (!r.ok || !b.token) throw new Error(b.error || `pairing failed (${r.status})`);
     let m = [...machines.values()].find((x) => x.url === base);
@@ -277,7 +277,7 @@ export function createDirect({ onStatus, onEvent, onList }) {
         delete body.scopes;
         r = await fetch(`${p.base}/api/client/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
       }
-    } catch { throw new Error(`Can’t reach ${p.base}: is HTTPS set up in that machine’s peerlink (Setup › Set up HTTPS with Tailscale)?`); }
+    } catch (e) { throw new Error(`Can’t reach ${p.base} (${e?.name === "TimeoutError" ? "timed out" : e?.message || e}): is HTTPS set up in that machine’s peerlink (Setup › Set up HTTPS with Tailscale)?`); }
     const b = await r.json().catch(() => ({}));
     if (!r.ok || !b.token) throw new Error(b.error || `pairing failed (${r.status})`);
     // One entry per address: pairing again replaces it.
