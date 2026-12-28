@@ -7,6 +7,10 @@ drawer, next to Devices. A `+` after the commit means uncommitted changes were r
 The service worker's cache name comes from the build (since 0.5.2), so phones refresh by themselves.
 Versioning: minor for a feature, patch for a fix.
 
+## 0.65.0
+
+- Unread FYIs count toward the badges: a machine's tab shows questions plus unread FYIs, and the installed app's icon shows the total across machines. Dismissing an FYI takes it off. A question that is also unread counts once.
+
 ## 0.64.2
 
 - A Crewbell card mirrored from peerlink has no Ask box: its agent still runs in peerlink, so a question asked there would reach nobody. Answer it with its buttons, as before.

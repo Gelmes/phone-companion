@@ -55,7 +55,7 @@ const pl = createPeerlink({
   toast,
   go: (hash) => go(hash),
   openFile: (p, b, l) => openFile(p, b, l),
-  onBadge(c) { plCounts = c; drawPlTabs(); },
+  onBadge(c) { plCounts = c; drawPlTabs(); appBadge(c); },
   onMachines() { render(sessions, { animate: false }); drawPlTabs(); if (drawer.classList.contains('open')) renderDrawer(); setTimeout(loadRemote, 0); setTimeout(directPushAll, 0); },
   // A machine paired straight from this phone: its sessions and messages arrive here, not over the server's SSE.
   onSession: (d) => remoteSession(d),
@@ -65,6 +65,12 @@ const pl = createPeerlink({
 });
 // One tab per machine. Alone, its tab is just "Peerlink" or "Crewbell".
 let plCounts = {};
+// The app icon's badge: everything still open across machines, questions and unread FYIs alike.
+function appBadge(c) {
+  const n = Object.values(c).reduce((t, x) => t + (x.waiting || 0) + (x.unread || 0), 0);
+  if (!('setAppBadge' in navigator)) return;
+  (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
+}
 function drawPlTabs() {
   const box = $('#pl-tabs');
   const ms = pl.machines();
@@ -75,7 +81,7 @@ function drawPlTabs() {
     b.classList.toggle('on', tab === 'pl' && pl.selected() === m.link);
     b.append(ms.length > 1 ? m.label || m.link : m.kind === 'crewbell' ? 'Crewbell' : 'Peerlink');
     const { waiting = 0, unread = 0 } = plCounts[m.link] || {};
-    if (waiting || unread) { const n = document.createElement('span'); n.className = `tab-badge${waiting ? '' : ' info'}`; n.textContent = waiting || unread; b.append(n); }
+    if (waiting || unread) { const n = document.createElement('span'); n.className = `tab-badge${waiting ? '' : ' info'}`; n.textContent = waiting + unread; b.append(n); }
     else if (ms.length > 1 && m.status !== 'active') { const n = document.createElement('span'); n.className = `tab-dot st-${m.status}`; b.append(n); }
     b.addEventListener('click', () => { navigator.vibrate?.(6); showMachine(m.link); });
     box.appendChild(b);

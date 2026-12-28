@@ -270,7 +270,7 @@ export function createPeerlink({ toast, onBadge, onMachines, onSession, onTransc
   function counts() {
     const c = {};
     for (const id of links.keys()) c[id] = { waiting: 0, unread: 0 };
-    for (const m of messages.values()) { const x = c[m.link]; if (!x) continue; if (m.needs_answer) x.waiting++; if (m.state === 'unread') x.unread++; }
+    for (const m of messages.values()) { const x = c[m.link]; if (!x) continue; if (m.needs_answer) x.waiting++; else if (m.state === 'unread') x.unread++; }
     for (const i of inbox) if (i.kind === 'approval' && c[i.link]) c[i.link].waiting++;
     return c;
   }
